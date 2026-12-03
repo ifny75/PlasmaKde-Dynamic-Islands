@@ -22,7 +22,9 @@ function compactMode(state) {
     return Mode.Clock
 }
 
-function popupModes(activeMode, hasMedia, hasNotification, hasDownloads) {
+function popupModes(activeMode, hasMedia, hasNotification, hasDownloads, systemOnly = false) {
+    if (systemOnly) return [Mode.System]
+
     const modes = [Mode.Clock]
     if (hasMedia) modes.push(Mode.Media)
     if (hasNotification) modes.push(Mode.Notification)

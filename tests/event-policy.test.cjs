@@ -39,6 +39,7 @@ test("the popup keeps clock and system controls available alongside active event
     assert.deepEqual(modes(Mode.Build, true, true, false), [Mode.Build, Mode.Clock, Mode.Media, Mode.Notification, Mode.System])
     assert.deepEqual(modes(Mode.Clock, true, true, false), [Mode.Clock, Mode.Media, Mode.Notification, Mode.System])
     assert.deepEqual(modes(Mode.Clock, false, false, false), [Mode.Clock, Mode.System])
+    assert.deepEqual(Array.from(popupModes(Mode.Notification, true, true, true, true)), [Mode.System])
 })
 
 test("only explicit build results from known sources produce an IDE preview", () => {

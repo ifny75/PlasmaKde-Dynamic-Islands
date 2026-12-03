@@ -91,6 +91,9 @@ Displays build results directly in the capsule with dedicated success and failur
 * Output volume and mute
 * Drag tiles to reorder them and choose which ones appear
 * Configure the System panel size and transparency from its bottom edit controls
+* Open System only, with optional music and notification tiles
+* Choose CPU, RAM, or CPU temperature and show them as values, graphs, or gauges
+* Drag a side edge to change the System panel width
 
 ### FPS Counter
 

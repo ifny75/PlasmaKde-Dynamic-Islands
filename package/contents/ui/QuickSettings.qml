@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
+import QtQml.Models
 import org.kde.kcmutils as KCM
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PlasmaComponents
@@ -14,6 +15,7 @@ Item {
     required property color foreground
     required property color secondary
     required property color accent
+    required property Item applet
     required property int panelWidth
     required property int panelHeight
     required property int maximumPanelWidth
@@ -21,13 +23,16 @@ Item {
     property Item monitor: null
     property bool editing: false
     property string dropKey: ""
+    property string dragKey: ""
     readonly property var enabledControls: Plasmoid.configuration.quickControls.split(",")
     readonly property var controls: ({
         load: { title: Tr.t("System load"), icon: "utilities-system-monitor", content: loadTile },
         wifi: { title: "Wi-Fi", icon: "network-wireless-symbolic", content: wifiTile, settings: "kcm_networkmanagement" },
         bluetooth: { title: "Bluetooth", icon: "network-bluetooth-symbolic", content: bluetoothTile, settings: "kcm_bluetooth" },
         brightness: { title: Tr.t("Brightness"), icon: "video-display-brightness-symbolic", content: brightnessTile },
-        volume: { title: Tr.t("Volume"), icon: "audio-volume-high-symbolic", content: volumeTile }
+        volume: { title: Tr.t("Volume"), icon: "audio-volume-high-symbolic", content: volumeTile },
+        media: { title: Tr.t("Music"), icon: "audio-x-generic-symbolic", content: mediaTile },
+        notifications: { title: Tr.t("Notifications"), icon: "notifications", content: notificationsTile }
     })
     readonly property var tileOrder: Policy.orderedKeys(Plasmoid.configuration.quickControlOrder, Object.keys(controls))
 
@@ -43,37 +48,37 @@ Item {
         if (order !== tileOrder) Plasmoid.configuration.quickControlOrder = order.join(",")
     }
 
-    function tileAt(point) {
+    function tileAt(point, skipKey) {
         const viewport = scroll.mapFromItem(null, point.x, point.y)
         if (!scroll.contains(viewport)) return ""
         for (let i = 0; i < tiles.count; ++i) {
             const tile = tiles.itemAt(i)
-            if (tile && tile.contains(tile.mapFromItem(null, point.x, point.y))) return tile.modelData
+            if (tile && tile.modelData !== skipKey && tile.contains(tile.mapFromItem(null, point.x, point.y))) return tile.modelData
         }
         return ""
     }
 
     Loader {
         id: wifi
-        active: !page.editing && page.enabledControls.includes("wifi")
+        active: page.enabledControls.includes("wifi")
         source: "QuickWifi.qml"
     }
 
     Loader {
         id: bluetooth
-        active: !page.editing && page.enabledControls.includes("bluetooth")
+        active: page.enabledControls.includes("bluetooth")
         source: "QuickBluetooth.qml"
     }
 
     Loader {
         id: brightnessBackend
-        active: !page.editing && page.enabledControls.includes("brightness")
+        active: page.enabledControls.includes("brightness")
         source: "QuickBrightness.qml"
     }
 
     Loader {
         id: volume
-        active: !page.editing && page.enabledControls.includes("volume")
+        active: page.enabledControls.includes("volume")
         source: "QuickVolume.qml"
     }
 
@@ -105,7 +110,7 @@ Item {
 
                 Repeater {
                     id: tiles
-                    model: page.editing ? page.tileOrder : page.tileOrder.filter(key => page.enabledControls.includes(key))
+                    model: page.tileOrder.filter(key => page.enabledControls.includes(key))
 
                     Rectangle {
                         id: tile
@@ -113,11 +118,14 @@ Item {
                         required property string modelData
                         required property int index
                         readonly property var definition: page.controls[modelData]
+                        property point dragOffset
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         Layout.preferredWidth: 1
                         implicitHeight: Math.max(76, tileContent.implicitHeight + 20)
                         radius: 8
+                        z: page.dragKey === modelData ? 2 : 0
+                        transform: Translate { x: tile.dragOffset.x; y: tile.dragOffset.y }
                         color: Qt.rgba(page.foreground.r, page.foreground.g, page.foreground.b, 0.06)
                         border.color: page.dropKey === modelData ? page.accent : Qt.rgba(page.foreground.r, page.foreground.g, page.foreground.b, 0.12)
 
@@ -147,73 +155,94 @@ Item {
                                 }
 
                                 SettingsButton {
-                                    visible: !page.editing && Boolean(tile.definition.settings)
+                                    visible: Boolean(tile.definition.settings)
                                     moduleName: tile.definition.settings || ""
                                     description: Tr.t("Open system settings") + " · " + tile.definition.title
+                                }
+
+                                Item {
+                                    visible: page.editing
+                                    Layout.preferredWidth: tile.modelData === "load" ? 46 : 22
                                 }
                             }
 
                             Loader {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                visible: active
-                                active: !page.editing
                                 sourceComponent: tile.definition.content
                             }
+                        }
 
-                            RowLayout {
-                                Layout.fillWidth: true
-                                visible: page.editing
-                                spacing: 1
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: page.editing
+                            visible: enabled
+                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                            preventStealing: true
+                            activeFocusOnTab: enabled
+                            property point pressPoint
 
-                                Item {
-                                    Layout.preferredWidth: 24
-                                    Layout.preferredHeight: 28
-
-                                    Kirigami.Icon {
-                                        anchors.centerIn: parent
-                                        width: 16
-                                        height: 16
-                                        source: "handle-sort-symbolic"
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                                        preventStealing: true
-                                        onPressed: page.dropKey = tile.modelData
-                                        onPositionChanged: mouse => {
-                                            if (pressed) page.dropKey = page.tileAt(mapToItem(null, mouse.x, mouse.y))
-                                        }
-                                        onReleased: mouse => {
-                                            const target = page.tileAt(mapToItem(null, mouse.x, mouse.y))
-                                            Qt.callLater(page.moveTile, tile.modelData, target)
-                                        }
-                                        onCanceled: page.dropKey = ""
-                                    }
-                                }
-
-                                PlasmaComponents.CheckBox {
-                                    Layout.fillWidth: true
-                                    checked: page.enabledControls.includes(tile.modelData)
-                                    Accessible.name: Tr.t("Show") + " · " + tile.definition.title
-                                    onToggled: page.setControl(tile.modelData, checked)
-                                }
-
-                                IconButton {
-                                    icon.name: "go-up-symbolic"
-                                    text: Tr.t("Move earlier")
-                                    enabled: tile.index > 0
-                                    onClicked: Qt.callLater(page.moveTile, tile.modelData, page.tileOrder[tile.index - 1])
-                                }
-
-                                IconButton {
-                                    icon.name: "go-down-symbolic"
-                                    text: Tr.t("Move later")
-                                    enabled: tile.index < page.tileOrder.length - 1
-                                    onClicked: Qt.callLater(page.moveTile, tile.modelData, page.tileOrder[tile.index + 1])
-                                }
+                            function moveByKeyboard(offset) {
+                                const target = tiles.itemAt(tile.index + offset)
+                                if (target) Qt.callLater(page.moveTile, tile.modelData, target.modelData)
                             }
+
+                            Keys.onLeftPressed: moveByKeyboard(-1)
+                            Keys.onRightPressed: moveByKeyboard(1)
+                            Keys.onUpPressed: moveByKeyboard(-grid.columns)
+                            Keys.onDownPressed: moveByKeyboard(grid.columns)
+
+                            onPressed: mouse => {
+                                forceActiveFocus()
+                                pressPoint = mapToItem(null, mouse.x, mouse.y)
+                                page.dragKey = tile.modelData
+                            }
+                            onPositionChanged: mouse => {
+                                if (!pressed) return
+                                const point = mapToItem(null, mouse.x, mouse.y)
+                                tile.dragOffset = Qt.point(point.x - pressPoint.x, point.y - pressPoint.y)
+                                page.dropKey = page.tileAt(point, tile.modelData)
+                            }
+                            onReleased: {
+                                const target = page.dropKey
+                                tile.dragOffset = Qt.point(0, 0)
+                                page.dragKey = ""
+                                page.dropKey = ""
+                                if (target) Qt.callLater(page.moveTile, tile.modelData, target)
+                            }
+                            onCanceled: {
+                                tile.dragOffset = Qt.point(0, 0)
+                                page.dragKey = ""
+                                page.dropKey = ""
+                            }
+                        }
+
+                        IconButton {
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.topMargin: 8
+                            anchors.rightMargin: 6
+                            width: 24
+                            height: 24
+                            visible: page.editing
+                            icon.name: "list-remove-symbolic"
+                            text: Tr.t("Remove tile")
+                            onClicked: Qt.callLater(page.setControl, tile.modelData, false)
+                        }
+
+                        IconButton {
+                            id: loadSettingsButton
+
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.topMargin: 8
+                            anchors.rightMargin: 32
+                            width: 24
+                            height: 24
+                            visible: page.editing && tile.modelData === "load"
+                            icon.name: "configure-symbolic"
+                            text: Tr.t("Load display")
+                            onClicked: loadOptions.popup(loadSettingsButton, 0, height)
                         }
                     }
                 }
@@ -230,6 +259,12 @@ Item {
             Layout.fillWidth: true
             visible: page.editing
             spacing: 4
+
+            PlasmaComponents.Switch {
+                text: Tr.t("Open only the System tab")
+                checked: Plasmoid.configuration.quickSystemOnly
+                onToggled: Plasmoid.configuration.quickSystemOnly = checked
+            }
 
             RowLayout {
                 Layout.fillWidth: true
@@ -268,27 +303,96 @@ Item {
             }
         }
 
-        PlasmaComponents.Button {
-            Layout.alignment: Qt.AlignRight
-            icon.name: page.editing ? "dialog-ok-symbolic" : "document-edit-symbolic"
-            text: page.editing ? Tr.t("Done") : Tr.t("Edit")
-            onClicked: {
-                page.editing = !page.editing
-                page.dropKey = ""
-                scroll.contentY = 0
+        RowLayout {
+            Layout.fillWidth: true
+
+            PlasmaComponents.Button {
+                visible: page.editing
+                text: Tr.t("Add tile")
+                icon.name: "list-add-symbolic"
+                enabled: page.tileOrder.some(key => !page.enabledControls.includes(key))
+                onClicked: addTileMenu.open()
+
+                QQC2.Menu {
+                    id: addTileMenu
+
+                    Instantiator {
+                        model: page.tileOrder.filter(key => !page.enabledControls.includes(key))
+                        delegate: QQC2.MenuItem {
+                            required property string modelData
+                            text: page.controls[modelData].title
+                            icon.name: page.controls[modelData].icon
+                            onTriggered: Qt.callLater(page.setControl, modelData, true)
+                        }
+                        onObjectAdded: (index, object) => addTileMenu.insertItem(index, object)
+                        onObjectRemoved: (index, object) => addTileMenu.removeItem(object)
+                    }
+                }
             }
+
+            Item { Layout.fillWidth: true }
+
+            PlasmaComponents.Button {
+                icon.name: page.editing ? "dialog-ok-symbolic" : "document-edit-symbolic"
+                text: page.editing ? Tr.t("Done") : Tr.t("Edit")
+                onClicked: {
+                    page.editing = !page.editing
+                    page.dropKey = ""
+                }
+            }
+        }
+    }
+
+    QQC2.Menu {
+        id: loadOptions
+
+        Instantiator {
+            model: [
+                { key: "text", label: Tr.t("Values") },
+                { key: "graph", label: Tr.t("Graph") },
+                { key: "gauge", label: Tr.t("Gauge") }
+            ]
+            delegate: QQC2.MenuItem {
+                required property var modelData
+                text: modelData.label
+                checkable: true
+                checked: Plasmoid.configuration.quickLoadStyle === modelData.key
+                onTriggered: Plasmoid.configuration.quickLoadStyle = modelData.key
+            }
+            onObjectAdded: (index, object) => loadOptions.insertItem(index, object)
+            onObjectRemoved: (index, object) => loadOptions.removeItem(object)
+        }
+
+        QQC2.MenuSeparator {}
+
+        Instantiator {
+            model: [{ key: "cpu", label: "CPU" }, { key: "ram", label: "RAM" },
+                { key: "temp", label: Tr.t("CPU temperature") }]
+            delegate: QQC2.MenuItem {
+                required property var modelData
+                text: modelData.label
+                checkable: true
+                checked: Plasmoid.configuration.quickLoadMetrics.split(",").includes(modelData.key)
+                onTriggered: {
+                    const metrics = Plasmoid.configuration.quickLoadMetrics.split(",").filter(key => key && key !== modelData.key)
+                    if (checked) metrics.push(modelData.key)
+                    Plasmoid.configuration.quickLoadMetrics = metrics.join(",")
+                }
+            }
+            onObjectAdded: (index, object) => loadOptions.insertItem(4 + index, object)
+            onObjectRemoved: (index, object) => loadOptions.removeItem(object)
         }
     }
 
     Component {
         id: loadTile
-        Subtitle {
-            text: {
-                const values = []
-                if (page.monitor?.cpuAvailable) values.push("CPU " + Math.round(page.monitor.cpuUsage) + "%")
-                if (page.monitor?.ramAvailable) values.push("RAM " + Math.round(page.monitor.ramUsage) + "%")
-                return values.length ? values.join("  ·  ") : Tr.t("Unavailable")
-            }
+        QuickLoad {
+            monitor: page.monitor
+            foreground: page.foreground
+            secondary: page.secondary
+            accent: page.accent
+            displayStyle: Plasmoid.configuration.quickLoadStyle
+            selectedMetrics: Plasmoid.configuration.quickLoadMetrics.split(",")
         }
     }
 
@@ -326,6 +430,10 @@ Item {
                 visible: count > 1
                 model: brightnessBackend.item?.displays ?? null
                 textRole: "label"
+                valueRole: "displayName"
+                // PowerDevil orders displays by priority. Start with the first supported display.
+                currentIndex: count > 0 ? Math.max(0, indexOfValue(Plasmoid.configuration.quickBrightnessDisplay)) : -1
+                onActivated: Plasmoid.configuration.quickBrightnessDisplay = currentValue
                 Accessible.name: Tr.t("Display")
             }
 
@@ -355,6 +463,92 @@ Item {
                     commitOnRelease: true
                     Accessible.name: Tr.t("Brightness") + " · " + label
                     onEdited: value => brightnessBackend.item?.setBrightness(displayLevel.displayName, value)
+                }
+            }
+        }
+    }
+
+    Component {
+        id: mediaTile
+
+        ColumnLayout {
+            spacing: 4
+
+            RowLayout {
+                Layout.fillWidth: true
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 2
+
+                    Subtitle {
+                        text: page.applet.hasMedia ? (page.applet.mediaTitle || Tr.t("No title")) : Tr.t("No active player")
+                        color: page.foreground
+                    }
+
+                    Subtitle {
+                        visible: text.length > 0
+                        text: page.applet.hasMedia ? (page.applet.mediaArtist || page.applet.mediaIdentity) : ""
+                    }
+                }
+
+                IconButton {
+                    visible: page.applet.hasMedia
+                    enabled: Boolean(page.applet.mediaContainer)
+                    icon.name: page.applet.mediaPlaying ? "media-playback-pause" : "media-playback-start"
+                    text: page.applet.mediaPlaying ? Tr.t("Pause playback") : Tr.t("Resume playback")
+                    onClicked: page.applet.mediaContainer?.PlayPause()
+                }
+            }
+
+            PlasmaComponents.ProgressBar {
+                visible: page.applet.hasMedia && page.applet.mediaLength > 0
+                Layout.fillWidth: true
+                value: page.applet.mediaProgress
+            }
+        }
+    }
+
+    Component {
+        id: notificationsTile
+
+        ColumnLayout {
+            spacing: 4
+
+            Subtitle {
+                text: page.applet.hasNotification ? (page.applet.notificationTitle || Tr.t("Notification")) : Tr.t("No notifications")
+                color: page.foreground
+            }
+
+            Subtitle {
+                visible: text.length > 0
+                text: page.applet.hasNotification ? (page.applet.notificationBody || page.applet.notificationApp) : ""
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+            }
+
+            RowLayout {
+                visible: page.applet.hasNotification
+                Layout.fillWidth: true
+                spacing: 4
+
+                IconButton {
+                    visible: page.applet.notification?.hasDefaultAction ?? false
+                    icon.name: "document-open-symbolic"
+                    text: Tr.t("Open notification")
+                    property real pressedId: -1
+                    onPressed: pressedId = page.applet.notification?.notificationId ?? -1
+                    onClicked: page.applet.activateNotification(pressedId)
+                }
+
+                IconButton {
+                    visible: page.applet.notification?.closable ?? false
+                    icon.name: "window-close-symbolic"
+                    text: Tr.t("Dismiss notification")
+                    property real pressedId: -1
+                    onPressed: pressedId = page.applet.notification?.notificationId ?? -1
+                    onClicked: page.applet.dismissNotification(pressedId)
                 }
             }
         }

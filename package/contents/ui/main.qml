@@ -43,7 +43,7 @@ PlasmoidItem {
     readonly property int systemWidthLimit: Math.min(760, popup.anchorScreen?.width ?? 760)
     readonly property int systemHeightLimit: Math.min(680, Math.round((popup.anchorScreen?.height ?? 1000) * 0.8))
     readonly property int systemWidth: Math.min(systemWidthLimit,
-        Math.max(360, Plasmoid.configuration.quickPanelWidth || Plasmoid.configuration.expandedWidthStatus))
+        Math.max(360, popup.resizeWidth || Plasmoid.configuration.quickPanelWidth || Plasmoid.configuration.expandedWidthStatus))
     readonly property int systemHeight: Math.min(systemHeightLimit, Plasmoid.configuration.quickPanelHeight)
     readonly property int compactHeight: 32
     readonly property int expandedHeight: Plasmoid.configuration.expandedHeight
@@ -166,8 +166,10 @@ PlasmoidItem {
     // Keep the panel item accessible in edit mode and keep an open popup anchored.
     readonly property bool hiddenWhileIdle: Plasmoid.configuration.hideWhenIdle && idleMode
         && !popup.visible && !(Plasmoid.containment?.corona?.editMode ?? false)
-    readonly property var availablePopupModes: Events.popupModes(activeMode, hasMedia, hasNotification, hasJobs)
-    readonly property string popupMode: availablePopupModes.includes(selectedPopupMode) ? selectedPopupMode : activeMode
+    readonly property bool systemOnlyPopup: Plasmoid.configuration.quickSystemOnly
+    readonly property var availablePopupModes: Events.popupModes(activeMode, hasMedia, hasNotification, hasJobs, systemOnlyPopup)
+    readonly property string popupMode: systemOnlyPopup ? Events.Mode.System
+        : availablePopupModes.includes(selectedPopupMode) ? selectedPopupMode : activeMode
     readonly property string compactTitle: idleMode ? "" : titleForMode(activeMode)
 
     property string selectedPopupMode: ""
@@ -387,7 +389,9 @@ PlasmoidItem {
 
     function openPopup() {
         popupCloseTimer.stop()
-        selectedPopupMode = activeMode
+        selectedPopupMode = systemOnlyPopup ? Events.Mode.System : activeMode
+        popup.resizeLeft = null
+        popup.resizeWidth = 0
         const origin = root.mapToGlobal(0, 0)
         popup.anchorRect = Qt.rect(origin.x, origin.y, root.width, root.height)
         popup.visible = true
@@ -626,12 +630,15 @@ PlasmoidItem {
         width: popupContent.width
         height: popupContent.height
         property rect anchorRect
+        property var resizeLeft: null
+        property int resizeWidth: 0
         readonly property int gap: Plasmoid.configuration.popupGap
         readonly property var anchorScreen: transientParent ? transientParent.screen : null
         x: {
             let left = anchorRect.x + (anchorRect.width - width) / 2
             if (Plasmoid.location === PlasmaCore.Types.LeftEdge) left = anchorRect.x + anchorRect.width + gap
             if (Plasmoid.location === PlasmaCore.Types.RightEdge) left = anchorRect.x - width - gap
+            if (root.popupMode === Events.Mode.System && resizeLeft !== null) left = resizeLeft
             if (!anchorScreen) return Math.round(left)
             return Math.round(Math.max(anchorScreen.virtualX, Math.min(left, anchorScreen.virtualX + anchorScreen.width - width)))
         }
@@ -704,6 +711,9 @@ PlasmoidItem {
                     active: popup.visible
                     sourceComponent: expandedContent
                 }
+
+                SystemResizeEdge { leftEdge: true }
+                SystemResizeEdge { leftEdge: false }
             }
         }
     }
@@ -945,6 +955,7 @@ PlasmoidItem {
         id: quickSettingsExpanded
 
         QuickSettings {
+            applet: root
             foreground: root.textPrimary
             secondary: root.textSecondary
             accent: root.accent
@@ -953,6 +964,64 @@ PlasmoidItem {
             panelHeight: root.systemHeight
             maximumPanelWidth: root.systemWidthLimit
             maximumPanelHeight: root.systemHeightLimit
+        }
+    }
+
+    component SystemResizeEdge: MouseArea {
+        id: edge
+
+        required property bool leftEdge
+        property real pressX
+        property int startWidth
+        property int startLeft
+        property var previousLeft
+        readonly property int minWidth: Math.min(360, root.systemWidthLimit)
+
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.left: leftEdge ? parent.left : undefined
+        anchors.right: leftEdge ? undefined : parent.right
+        width: 7
+        z: 2
+        enabled: root.popupOpen && root.popupMode === Events.Mode.System
+        visible: enabled
+        hoverEnabled: true
+        cursorShape: Qt.SizeHorCursor
+        preventStealing: true
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 2
+            height: Math.min(28, parent.height)
+            radius: 1
+            color: root.accent
+            visible: edge.containsMouse || edge.pressed
+        }
+
+        onPressed: mouse => {
+            pressX = mapToGlobal(mouse.x, mouse.y).x
+            startWidth = popup.width
+            startLeft = popup.x
+            previousLeft = popup.resizeLeft
+        }
+        onPositionChanged: mouse => {
+            if (!pressed) return
+            const dx = mapToGlobal(mouse.x, mouse.y).x - pressX
+            const screen = popup.anchorScreen
+            const available = !screen ? root.systemWidthLimit : leftEdge
+                ? startLeft + startWidth - screen.virtualX : screen.virtualX + screen.width - startLeft
+            const limit = Math.min(root.systemWidthLimit, available)
+            const width = Math.round(Math.max(minWidth, Math.min(limit, startWidth + (leftEdge ? -dx : dx))))
+            popup.resizeLeft = leftEdge ? startLeft + startWidth - width : startLeft
+            popup.resizeWidth = width
+        }
+        onReleased: {
+            if (popup.resizeWidth > 0) Plasmoid.configuration.quickPanelWidth = popup.resizeWidth
+            popup.resizeWidth = 0
+        }
+        onCanceled: {
+            popup.resizeLeft = previousLeft
+            popup.resizeWidth = 0
         }
     }
 

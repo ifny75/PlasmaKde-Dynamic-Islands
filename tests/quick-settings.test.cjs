@@ -10,8 +10,11 @@ const { orderedKeys, moveBeforeOrAfter } = runInNewContext(
 )
 
 test("saved tile order keeps known tiles and adds missing ones", () => {
-    const keys = ["load", "wifi", "bluetooth", "brightness", "volume"]
-    assert.deepEqual(Array.from(orderedKeys("volume,wifi,old,volume", keys)), ["volume", "wifi", "load", "bluetooth", "brightness"])
+    const keys = ["load", "wifi", "bluetooth", "brightness", "volume", "media", "notifications"]
+    assert.deepEqual(
+        Array.from(orderedKeys("volume,wifi,old,volume", keys)),
+        ["volume", "wifi", "load", "bluetooth", "brightness", "media", "notifications"]
+    )
     assert.deepEqual(Array.from(orderedKeys("", keys)), keys)
 })
 
