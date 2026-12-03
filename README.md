@@ -6,7 +6,7 @@
 
 A Dynamic Island-inspired status capsule for KDE Plasma.
 
-Music. Notifications. Downloads. Screen sharing. IDE builds. System status.
+Music. Notifications. Downloads. Notification pause. IDE builds. System status.
 All in a single adaptive panel widget.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -31,9 +31,9 @@ Dynamic Island transforms a small area of your Plasma panel into an intelligent 
 
 When nothing is happening, it displays a clean clock.
 
-When an event occurs, it smoothly morphs into a compact interactive widget for media playback, notifications, downloads, keyboard layout changes, screen sharing, IDE build results, and system information.
+When an event occurs, it smoothly morphs into a compact interactive widget for media playback, notifications, downloads, keyboard layout changes, IDE build results, and system information.
 
-Click the capsule to expand a glass-style panel with detailed information and controls.
+Click the capsule to open a panel with details and controls. When several events are available, use the icons at the top to switch between the current status, media, downloads, and the latest notification.
 
 ---
 
@@ -64,10 +64,10 @@ Click the capsule to expand a glass-style panel with detailed information and co
 * Active task detection
 * Real-time progress tracking
 
-### Screen Sharing
+### Notification Pause
 
-* Capture and presentation indicators
-* Special sharing state while media is playing
+* Shows when an application pauses Plasma notifications
+* Shows a pause indicator next to the track while media is playing
 
 ### IntelliJ IDEA Integration
 
@@ -108,7 +108,9 @@ Only the most important information is displayed at any given time.
 
 Priority order:
 
-Build Results → Sharing + Music → Notifications → Keyboard Layout / Downloads → Music → Sharing → Clock
+Build Results → Music with Notification Pause → Notification Preview → Keyboard Layout → Downloads → Music → Notification Pause → Clock
+
+After its preview ends, the latest notification remains available in the expanded panel while Plasma retains it. A paused player also remains available there.
 
 The compact capsule is composed of three independent blocks:
 
@@ -179,9 +181,7 @@ package/
     └── ui/
 ```
 
-No build step required.
-
-Edit, install, reload, repeat.
+No build step required. Run the event-policy tests with `node --test`.
 
 ---
 

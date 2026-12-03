@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 loose [Semantic Versioning](https://semver.org/) while pre-1.0.
 
+## [Unreleased]
+
+### Added
+
+- Switch between media, downloads, and the latest notification in the expanded panel.
+
+### Fixed
+
+- Notification controls target the displayed notification even when other notifications or jobs arrive.
+- IDE build previews require an identifiable source and an explicit result.
+- Paused media stays available in the expanded panel while the compact panel returns to the clock when idle.
+- The notification pause indicator describes the Plasma signal it uses.
+
 ## [0.8.0]
 ### Added
 - "Layout" settings tab.

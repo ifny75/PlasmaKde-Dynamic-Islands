@@ -95,7 +95,7 @@ Kirigami.FormLayout {
     }
 
     RowLayout {
-        Kirigami.FormData.label: Tr.t("Sharing dot color:")
+        Kirigami.FormData.label: Tr.t("Pause indicator color:")
         Repeater {
             model: ["#ffaa33", "#ff4f6f", "#ffd233", "#2da6e8", "#ffffff"]
             ColorSwatch { swatch: modelData; selected: page.cfg_sharingDotColor === modelData; onPicked: page.cfg_sharingDotColor = modelData }

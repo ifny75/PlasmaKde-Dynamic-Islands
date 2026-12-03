@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.notificationmanager as NotificationManager
@@ -7,6 +8,7 @@ import org.kde.plasma.components as PlasmaComponents
 import org.kde.plasma.plasmoid
 import org.kde.plasma.private.mpris as Mpris
 import org.kde.plasma.workspace.components as WorkspaceComponents
+import "EventPolicy.js" as Events
 import "Translator.js" as Tr
 
 PlasmoidItem {
@@ -14,18 +16,11 @@ PlasmoidItem {
 
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
-    // Native hover tooltip showing the full text the compact capsule elides.
-    toolTipMainText: {
-        if (popupOpen) return ""
-        if (showMedia) return mediaTitle || Tr.t("Music")
-        if (activeMode === 2) return notificationTitle || Tr.t("Notification")
-        if (compactTitle.length > 0) return compactTitle
-        return timeText
-    }
+    toolTipMainText: popupOpen ? "" : (compactTitle || clockDisplay)
     toolTipSubText: {
         if (popupOpen) return ""
-        if (showMedia) return mediaArtist || mediaIdentity || ""
-        if (activeMode === 2) return notificationBody || notificationApp || ""
+        if (activeMode === Events.Mode.Media) return mediaArtist || mediaIdentity || ""
+        if (activeMode === Events.Mode.Notification) return notificationBody || notificationApp || ""
         return ""
     }
 
@@ -34,14 +29,14 @@ PlasmoidItem {
     readonly property int compactSidePadding: 18
     readonly property int compactTextMaxWidth: 420
     readonly property int compactTextWidth: Math.min(compactTextMaxWidth, Math.ceil(compactTitleMetrics.width))
-    readonly property int compactLeadingWidth: showGreenDot ? 10 : activeMode === 0 ? (sharingScreen ? 86 : 68) : 24
-    readonly property int compactTrailingWidth: (activeMode === 2 && unreadCount > 0 ? 22 : Math.ceil(compactTimeMetrics.width)) + (showFps ? 48 : 0)
-    readonly property int compactGapWidth: showGreenDot ? 8 : activeMode === 0 ? 24 : 16
+    readonly property int compactLeadingWidth: idleMode ? 10 : activeMode === Events.Mode.Media ? (showInhibitionDot ? 86 : 68) : 24
+    readonly property int compactTrailingWidth: (activeMode === Events.Mode.Notification && unreadCount > 0 ? 22 : Math.ceil(compactTimeMetrics.width)) + (showFps ? 48 : 0)
+    readonly property int compactGapWidth: idleMode ? 8 : activeMode === Events.Mode.Media ? 24 : 16
     readonly property int compactSeparatorsWidth: moduleSeparators ? Math.max(0, compactVisibleList.length - 1) * 16 : 0
     readonly property int compactContentWidth: compactLeadingWidth + compactTextWidth + compactTrailingWidth + compactGapWidth + compactSeparatorsWidth
     readonly property int compactWidth: Math.max(compactMinWidth, Math.min(compactMaxWidth, compactContentWidth + compactSidePadding * 2))
-    readonly property int expandedWidth: activeMode === 0 ? Plasmoid.configuration.expandedWidthMusic
-        : activeMode === 2 ? Plasmoid.configuration.expandedWidthNotification
+    readonly property int expandedWidth: popupMode === Events.Mode.Media ? Plasmoid.configuration.expandedWidthMusic
+        : popupMode === Events.Mode.Notification ? Plasmoid.configuration.expandedWidthNotification
         : Plasmoid.configuration.expandedWidthStatus
     readonly property int compactHeight: 32
     readonly property int expandedHeight: Plasmoid.configuration.expandedHeight
@@ -79,13 +74,13 @@ PlasmoidItem {
         }
         return out
     }
-    readonly property bool eventActive: eventTimer.running || notificationPulse.running
 
     readonly property bool enableMedia: Plasmoid.configuration.enableMedia
     readonly property bool enableNotifications: Plasmoid.configuration.enableNotifications
     readonly property bool enableKeyboard: Plasmoid.configuration.enableKeyboard
     readonly property bool enableDownloads: Plasmoid.configuration.enableDownloads
-    readonly property bool enableScreenSharing: Plasmoid.configuration.enableScreenSharing
+    readonly property bool enableInhibitionIndicator: Plasmoid.configuration.enableScreenSharing
+    readonly property bool enableBuild: Plasmoid.configuration.ideBuildEnabled
     readonly property bool enableSysMonitor: Plasmoid.configuration.enableSysMonitor
     readonly property bool showFps: Plasmoid.configuration.showFps
     readonly property string fpsStyle: Plasmoid.configuration.fpsStyle
@@ -111,7 +106,7 @@ PlasmoidItem {
         for (let i = 0; i < compactOrderList.length; i++) {
             const m = compactOrderList[i]
             if (m === "time") {
-                if (activeMode !== 2 || unreadCount === 0) {
+                if (activeMode !== Events.Mode.Notification || unreadCount === 0) {
                     out.push(m)
                 }
             } else if (m === "fps") {
@@ -143,71 +138,39 @@ PlasmoidItem {
     readonly property string clockDisplay: showSysStats ? statsText : timeText
     readonly property int fps: fpsMeter.smoothFrameTime > 0 ? Math.round(1 / fpsMeter.smoothFrameTime) : 0
 
-    readonly property int mediaCount: mediaRepeater.count
-    readonly property bool hasMedia: mediaCount > 0
-    readonly property bool mediaPlaying: mediaStatus === Mpris.PlaybackStatus.Playing
-    readonly property bool showMedia: enableMedia && hasMedia && (mediaPlaying || modeIndex === 0)
-    readonly property bool sharingScreen: enableScreenSharing && notificationSettings.notificationsInhibitedByApplication
-    readonly property bool hasNotification: enableNotifications && (notificationPulse.running || unreadCount > 0)
-    readonly property bool hasJobs: enableDownloads && jobsCount > 0
-    readonly property bool sharingWithMedia: sharingScreen && showMedia
-    readonly property bool idleMode: !sharingScreen && !eventTimer.running && !hasNotification && !buildTimer.running && !hasJobs && !showMedia
-    readonly property bool showGreenDot: idleMode
-    readonly property int activeMode: {
-        if (buildTimer.running) {
-            return 8
-        }
-        if (sharingWithMedia) {
-            return 0
-        }
-        if (hasNotification) {
-            return 2
-        }
-        if (eventTimer.running && modeIndex !== 0) {
-            return modeIndex
-        }
-        if (hasJobs) {
-            return 5
-        }
-        if (showMedia) {
-            return 0
-        }
-        if (sharingScreen) {
-            return 7
-        }
-        return 3
-    }
-    readonly property string compactTitle: {
-        if (showGreenDot) {
-            return ""
-        }
-        if (activeMode === 0) {
-            return mediaTitle || Tr.t("Music")
-        }
-        if (activeMode === 2) {
-            return notificationTitle || Tr.t("Notification")
-        }
-        if (activeMode === 3) {
-            return eventTimer.running ? (keyboardLongName || keyboardShortName || Tr.t("Keyboard layout")) : ""
-        }
-        if (activeMode === 5) {
-            return jobsCount > 0 ? Tr.t("Download active") : Tr.t("Downloads")
-        }
-        if (activeMode === 7) {
-            return Tr.t("Sharing screen")
-        }
-        if (activeMode === 8) {
-            return buildLabel || (buildSuccess ? Tr.t("Build succeeded") : Tr.t("Build failed"))
-        }
-        return ""
+    readonly property bool hasMedia: enableMedia && mediaRepeater.count > 0
+    readonly property bool mediaPlaying: hasMedia && mediaStatus === Mpris.PlaybackStatus.Playing
+    readonly property bool inhibitedByApplication: notificationSettings.notificationsInhibitedByApplication
+    readonly property bool notificationsSilenced: inhibitedByApplication
+        || Number(notificationSettings.notificationsInhibitedUntil) > Number(currentTime)
+    readonly property var notification: notificationItem ? notificationItem.entry : null
+    readonly property bool hasNotification: enableNotifications && notification !== null
+    readonly property bool notificationPreview: hasNotification && !notificationsSilenced && notificationPulse.running
+        && notification.notificationId === announcedNotificationId
+    readonly property bool hasJobs: enableDownloads && jobsModel.activeJobsCount > 0
+    readonly property bool showInhibitionDot: enableInhibitionIndicator && inhibitedByApplication && activeMode === Events.Mode.Media
+    readonly property string activeMode: Events.compactMode({
+        build: enableBuild && buildTimer.running,
+        inhibited: enableInhibitionIndicator && inhibitedByApplication,
+        playing: mediaPlaying,
+        notification: notificationPreview,
+        keyboard: enableKeyboard && keyboardTimer.running,
+        downloads: hasJobs
+    })
+    readonly property bool idleMode: activeMode === Events.Mode.Clock
+    readonly property var availablePopupModes: Events.popupModes(activeMode, hasMedia, hasNotification, hasJobs)
+    readonly property string popupMode: availablePopupModes.includes(selectedPopupMode) ? selectedPopupMode : activeMode
+    readonly property string compactTitle: idleMode ? "" : titleForMode(activeMode)
+
+    property string selectedPopupMode: ""
+    onAvailablePopupModesChanged: {
+        if (!availablePopupModes.includes(selectedPopupMode)) selectedPopupMode = ""
     }
 
-    property int modeIndex: 0
     property bool popupOpen: false
     property int mediaStatus: Mpris.PlaybackStatus.Stopped
-    property int unreadCount: 0
-    property int jobsCount: 0
-    property int jobsPercent: 0
+    readonly property int unreadCount: notificationsModel.unreadNotificationsCount
+    readonly property int jobsPercent: jobsModel.jobsPercentage
     property real mediaPosition: 0
     property real mediaLength: 0
     readonly property real mediaProgress: mediaLength > 0 ? Math.max(0, Math.min(1, mediaPosition / mediaLength)) : 0
@@ -216,13 +179,14 @@ PlasmoidItem {
     property string mediaArtist: ""
     property string mediaArtUrl: ""
     property string mediaIdentity: ""
-    property string notificationTitle: ""
-    property string notificationBody: ""
-    property string notificationIcon: "notifications"
-    property string notificationApp: ""
-    property var notificationActionNames: []
-    property var notificationActionLabels: []
-    property bool notificationHasDefaultAction: false
+    property Item notificationItem: null
+    property double lastAnnouncementTime: Date.now()
+    property double lastAnnouncementId: -1
+    property double announcedNotificationId: -1
+    readonly property string notificationTitle: notification ? notification.title : ""
+    readonly property string notificationBody: notification ? notification.body : ""
+    readonly property string notificationIcon: notification ? notification.icon : "notifications"
+    readonly property string notificationApp: notification ? notification.applicationName : ""
     property string keyboardShortName: ""
     property string keyboardLongName: ""
     property bool keyboardReady: false
@@ -297,49 +261,63 @@ PlasmoidItem {
         mediaContainer = roleModel.container
     }
 
-    function setNotification(roleModel) {
-        notificationTitle = roleModel.summary || roleModel.applicationName || Tr.t("Notification")
-        notificationBody = roleModel.body || roleModel.text || ""
-        notificationApp = roleModel.applicationName || ""
-        notificationIcon = roleModel.applicationIconName || roleModel.iconName || "notifications"
-        if (notificationIcon.length === 0) {
-            notificationIcon = "notifications"
+    function titleForMode(mode) {
+        switch (mode) {
+        case Events.Mode.Media: return mediaTitle || Tr.t("Music")
+        case Events.Mode.Notification: return notificationTitle || Tr.t("Notification")
+        case Events.Mode.Keyboard: return keyboardLongName || keyboardShortName || Tr.t("Keyboard layout")
+        case Events.Mode.Downloads: return Tr.t("Download active")
+        case Events.Mode.Inhibited: return Tr.t("Notifications paused")
+        case Events.Mode.Build: return buildLabel || (buildSuccess ? Tr.t("Build succeeded") : Tr.t("Build failed"))
+        default: return clockDisplay
         }
-        notificationActionNames = roleModel.actionNames || []
-        notificationActionLabels = roleModel.actionLabels || []
-        notificationHasDefaultAction = roleModel.hasDefaultAction || false
     }
 
-    function dismissNotification() {
-        if (unreadCount > 0) {
-            notificationsModel.close(notificationsModel.index(0, 0))
+    function popupTabLabel(mode) {
+        switch (mode) {
+        case Events.Mode.Media: return Tr.t("Music")
+        case Events.Mode.Notification: return Tr.t("Notifications")
+        case Events.Mode.Downloads: return Tr.t("Downloads")
+        case Events.Mode.Clock: return Tr.t("Clock")
+        default: return Tr.t("Status")
         }
-        notificationPulse.stop()
     }
 
-    // Activates the notification's default action — usually raising or opening the
-    // source application. No-op when the notification doesn't declare one.
-    function activateNotification() {
-        if (notificationHasDefaultAction) {
-            notificationsModel.invokeDefaultAction(notificationsModel.index(0, 0))
-        }
-        closePopup()
+    function currentNotificationIndex(expectedId) {
+        if (!hasNotification || notification.notificationId !== expectedId) return null
+        const index = notificationsModel.index(notificationItem.index, 0)
+        return notificationsModel.data(index, NotificationManager.Notifications.IdRole) === expectedId ? index : null
     }
 
-    function invokeNotificationAction(i) {
-        const names = notificationActionNames
-        if (i < 0 || i >= names.length) {
-            return
+    function dismissNotification(expectedId) {
+        const index = currentNotificationIndex(expectedId)
+        if (index !== null && notification.closable) {
+            notificationsModel.close(index)
+            notificationPulse.stop()
         }
-        notificationsModel.invokeAction(notificationsModel.index(0, 0), names[i])
-        closePopup()
+    }
+
+    function activateNotification(expectedId) {
+        const index = currentNotificationIndex(expectedId)
+        if (index !== null && notification.hasDefaultAction) {
+            notificationsModel.invokeDefaultAction(index)
+            closePopup()
+        }
+    }
+
+    function invokeNotificationAction(expectedId, actionName) {
+        const index = currentNotificationIndex(expectedId)
+        if (index !== null && notification.actionNames.includes(actionName)) {
+            notificationsModel.invokeAction(index, actionName)
+            closePopup()
+        }
     }
 
     // Scroll over the capsule controls the active media player: volume when the
     // player exposes it, otherwise skip to the next/previous track.
     function handleWheel(deltaY) {
-        if (!showMedia || !mediaContainer || deltaY === 0) {
-            return
+        if (activeMode !== Events.Mode.Media || !mediaContainer || deltaY === 0) {
+            return false
         }
         const up = deltaY > 0
         if (typeof mediaContainer.volume === "number") {
@@ -350,6 +328,7 @@ PlasmoidItem {
         } else {
             mediaContainer.Previous()
         }
+        return true
     }
 
     Timer {
@@ -365,7 +344,7 @@ PlasmoidItem {
     }
 
     Timer {
-        id: eventTimer
+        id: keyboardTimer
         interval: 3000
     }
 
@@ -379,45 +358,43 @@ PlasmoidItem {
         interval: 6000
     }
 
-    function handleBuildNotification(app, summary, body) {
-        if (!Plasmoid.configuration.ideBuildEnabled) {
-            return false
+    function announceNotification() {
+        const entry = notification
+        if (!entry || !Number.isFinite(entry.timestamp) || entry.timestamp < lastAnnouncementTime
+                || (entry.timestamp === lastAnnouncementTime && entry.notificationId <= lastAnnouncementId)) return
+        lastAnnouncementTime = entry.timestamp
+        lastAnnouncementId = entry.notificationId
+        if (notificationsSilenced) return
+
+        const result = enableBuild ? Events.buildResult(entry.desktopEntry, entry.applicationName, entry.title, entry.body) : ""
+        if (result !== "") {
+            buildSuccess = result === "succeeded"
+            buildApp = entry.applicationName || "IntelliJ IDEA"
+            buildLabel = entry.title
+            buildTimer.restart()
+        } else if (enableNotifications) {
+            announcedNotificationId = entry.notificationId
+            notificationPulse.restart()
         }
-        const hay = (app + " " + summary + " " + body).toLowerCase()
-        const fromIde = hay.indexOf("intellij") !== -1 || hay.indexOf("idea") !== -1
-            || hay.indexOf("jetbrains") !== -1 || hay.indexOf("android studio") !== -1
-            || hay.indexOf("gradle") !== -1 || hay.indexOf("maven") !== -1
-        const aboutBuild = hay.indexOf("build") !== -1 || hay.indexOf("jar") !== -1
-            || hay.indexOf("compil") !== -1 || hay.indexOf("artifact") !== -1
-            || hay.indexOf("сборк") !== -1
-        if (!fromIde || !aboutBuild) {
-            return false
-        }
-        const failed = hay.indexOf("fail") !== -1 || hay.indexOf("error") !== -1
-            || hay.indexOf("ошибк") !== -1 || hay.indexOf("unsuccessful") !== -1
-            || hay.indexOf("не удал") !== -1
-        buildSuccess = !failed
-        buildApp = app || "IntelliJ IDEA"
-        buildLabel = summary || (failed ? Tr.t("Build failed") : Tr.t("Build succeeded"))
-        buildTimer.restart()
-        return true
     }
 
     Timer {
         id: popupCloseTimer
-        interval: 130
+        interval: root.dur(170)
         onTriggered: popup.visible = false
     }
 
     function openPopup() {
         popupCloseTimer.stop()
+        selectedPopupMode = activeMode
         popup.visible = true
         popupOpen = true
     }
 
     function closePopup() {
         popupOpen = false
-        popupCloseTimer.restart()
+        if (animationsEnabled) popupCloseTimer.restart()
+        else popup.visible = false
     }
 
     function togglePopup() {
@@ -447,8 +424,7 @@ PlasmoidItem {
         keyboardShortName = normalizeLayoutName(keyboardLayoutSwitcher.currentShortName)
         keyboardLongName = keyboardLayoutSwitcher.currentLongName
         if (announce && enableKeyboard && keyboardShortName.length > 0) {
-            modeIndex = 3
-            eventTimer.restart()
+            keyboardTimer.restart()
         }
         keyboardReady = true
     }
@@ -471,81 +447,57 @@ PlasmoidItem {
     NotificationManager.Notifications {
         id: notificationsModel
         limit: 1
-        showExpired: false
+        showExpired: true
         showDismissed: false
-        showNotifications: true
-        showJobs: true
+        showNotifications: root.enableNotifications || root.enableBuild
+        showJobs: false
         sortMode: NotificationManager.Notifications.SortByDate
         sortOrder: Qt.DescendingOrder
         groupMode: NotificationManager.Notifications.GroupDisabled
-
-        onUnreadNotificationsCountChanged: {
-            root.unreadCount = unreadNotificationsCount
-            if (unreadNotificationsCount > 0 && root.enableNotifications) {
-                notificationPulse.restart()
-            }
-        }
-
-        onActiveJobsCountChanged: {
-            root.jobsCount = activeJobsCount
-            if (activeJobsCount > 0 && root.enableDownloads) {
-                root.modeIndex = 5
-                eventTimer.restart()
-            }
-        }
-
-        onJobsPercentageChanged: root.jobsPercent = jobsPercentage
-
-        Component.onCompleted: {
-            root.unreadCount = unreadNotificationsCount
-            root.jobsCount = activeJobsCount
-            root.jobsPercent = jobsPercentage
-        }
     }
 
-    Connections {
-        target: NotificationManager.Server
-
-        function onNotificationAdded(notification) {
-            const app = notification.applicationName || ""
-            const summary = notification.summary || ""
-            const body = notification.body || notification.text || ""
-            if (root.handleBuildNotification(app, summary, body)) {
-                return
-            }
-            if (!root.enableNotifications) {
-                return
-            }
-            root.notificationTitle = summary || app || Tr.t("Notification")
-            root.notificationBody = body
-            root.notificationApp = app
-            root.notificationIcon = notification.applicationIconName || notification.iconName || "notifications"
-            if (root.notificationIcon.length === 0) {
-                root.notificationIcon = "notifications"
-            }
-            root.notificationActionNames = notification.actionNames || []
-            root.notificationActionLabels = notification.actionLabels || []
-            root.notificationHasDefaultAction = notification.hasDefaultAction || false
-            notificationPulse.restart()
-        }
+    NotificationManager.Notifications {
+        id: jobsModel
+        showNotifications: false
+        showJobs: root.enableDownloads
+        showExpired: false
+        showDismissed: false
+        groupMode: NotificationManager.Notifications.GroupDisabled
     }
 
     Repeater {
         model: notificationsModel
+        onItemAdded: (index, item) => {
+            root.notificationItem = item
+            root.announceNotification()
+        }
+        onItemRemoved: (index, item) => {
+            if (root.notificationItem === item) root.notificationItem = null
+        }
 
         Item {
-            readonly property string summaryValue: model.summary || ""
-            readonly property string bodyValue: model.body || ""
-            readonly property string appValue: model.applicationName || ""
-            readonly property string appIconValue: model.applicationIconName || ""
-            readonly property string iconValue: model.iconName || ""
-            readonly property var actionsValue: model.actionNames || []
-
+            id: notificationDelegate
+            required property int index
+            required property var model
             visible: false
-            Component.onCompleted: root.setNotification(model)
-            onSummaryValueChanged: root.setNotification(model)
-            onBodyValueChanged: root.setNotification(model)
-            onActionsValueChanged: root.setNotification(model)
+
+            readonly property var entry: ({
+                notificationId: model.notificationId,
+                timestamp: Number(model.updated) || Number(model.created),
+                desktopEntry: model.desktopEntry || "",
+                applicationName: model.applicationName || "",
+                title: model.summary || model.applicationName || "",
+                body: model.body || "",
+                icon: model.applicationIconName || model.iconName || "notifications",
+                actionNames: model.actionNames || [],
+                actionLabels: model.actionLabels || [],
+                hasDefaultAction: model.hasDefaultAction || false,
+                closable: model.closable || false
+            })
+
+            onEntryChanged: {
+                if (root.notificationItem === notificationDelegate) Qt.callLater(root.announceNotification)
+            }
         }
     }
 
@@ -574,15 +526,9 @@ PlasmoidItem {
             onArtValueChanged: if (index === 0) root.setMedia(model)
             onPositionValueChanged: if (index === 0) root.setMedia(model)
             onLengthValueChanged: if (index === 0) root.setMedia(model)
-            onStatusValueChanged: {
-                if (index === 0) {
-                    root.setMedia(model)
-                    if (model.playbackStatus === Mpris.PlaybackStatus.Playing && root.enableMedia) {
-                        root.modeIndex = 0
-                        eventTimer.restart()
-                    }
-                }
-            }
+            readonly property var containerValue: model.container
+            onContainerValueChanged: if (index === 0) root.setMedia(model)
+            onStatusValueChanged: if (index === 0) root.setMedia(model)
         }
     }
 
@@ -592,16 +538,19 @@ PlasmoidItem {
         anchors.fill: parent
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+        property double pressedNotificationId: -1
+        onPressed: (mouse) => {
+            pressedNotificationId = mouse.button === Qt.MiddleButton && root.notificationPreview
+                ? root.notification.notificationId : -1
+        }
         onClicked: (mouse) => {
             if (mouse.button === Qt.MiddleButton) {
-                if (root.activeMode === 2 && root.unreadCount > 0) {
-                    root.dismissNotification()
-                }
+                if (root.activeMode === Events.Mode.Notification) root.dismissNotification(pressedNotificationId)
                 return
             }
             root.togglePopup()
         }
-        onWheel: (wheel) => root.handleWheel(wheel.angleDelta.y)
+        onWheel: (wheel) => { wheel.accepted = root.handleWheel(wheel.angleDelta.y) }
     }
 
     onActiveModeChanged: if (animationsEnabled) islandPop.restart()
@@ -686,7 +635,7 @@ PlasmoidItem {
 
         mainItem: Item {
             width: root.expandedWidth
-            height: root.expandedHeight
+            height: root.expandedHeight + (root.availablePopupModes.length > 1 ? 36 : 0)
             opacity: root.popupOpen ? 1 : 0
             scale: root.popupOpen ? 1 : 0.92
 
@@ -712,6 +661,7 @@ PlasmoidItem {
                     id: expandedLoader
 
                     anchors.fill: parent
+                    active: popup.visible
                     sourceComponent: expandedContent
 
                     onLoaded: {
@@ -731,7 +681,7 @@ PlasmoidItem {
         id: expandedFade
         property: "opacity"
         to: 1
-        duration: 120
+        duration: root.dur(120)
         easing.type: Easing.OutCubic
     }
 
@@ -739,7 +689,7 @@ PlasmoidItem {
         id: expandedScale
         property: "scale"
         to: 1
-        duration: 160
+        duration: root.dur(160)
         easing.type: Easing.OutCubic
     }
 
@@ -790,8 +740,8 @@ PlasmoidItem {
             spacing: 8
 
             Rectangle {
-                id: sharingDot
-                visible: root.sharingWithMedia
+                id: inhibitionDot
+                visible: root.showInhibitionDot
                 Layout.preferredWidth: 10
                 Layout.preferredHeight: 10
                 radius: 5
@@ -799,7 +749,7 @@ PlasmoidItem {
                 transformOrigin: Item.Center
 
                 SequentialAnimation on opacity {
-                    running: sharingDot.visible && root.animationsEnabled
+                    running: inhibitionDot.visible && root.animationsEnabled
                     loops: Animation.Infinite
                     NumberAnimation { to: 0.45; duration: root.dur(700); easing.type: Easing.InOutSine }
                     NumberAnimation { to: 1.0; duration: root.dur(700); easing.type: Easing.InOutSine }
@@ -807,20 +757,20 @@ PlasmoidItem {
             }
 
             SoundBars {
-                visible: root.activeMode === 0
+                visible: root.activeMode === Events.Mode.Media
                 playing: root.mediaPlaying
                 Layout.preferredWidth: 30
                 Layout.preferredHeight: 26
             }
 
             Item {
-                visible: root.activeMode === 0
+                visible: root.activeMode === Events.Mode.Media
                 Layout.preferredWidth: 6
                 Layout.preferredHeight: 1
             }
 
             MediaCompactIcon {
-                visible: root.activeMode === 0
+                visible: root.activeMode === Events.Mode.Media
                 artUrl: root.mediaArtUrl
                 Layout.preferredWidth: 22
                 Layout.preferredHeight: 22
@@ -828,7 +778,7 @@ PlasmoidItem {
 
             Rectangle {
                 id: idleDot
-                visible: root.showGreenDot
+                visible: root.idleMode
                 Layout.preferredWidth: 10
                 Layout.preferredHeight: 10
                 radius: 5
@@ -836,14 +786,14 @@ PlasmoidItem {
                 transformOrigin: Item.Center
 
                 SequentialAnimation on scale {
-                    running: root.showGreenDot && root.animationsEnabled
+                    running: root.idleMode && root.animationsEnabled
                     loops: Animation.Infinite
                     NumberAnimation { to: 1.35; duration: root.dur(900); easing.type: Easing.InOutSine }
                     NumberAnimation { to: 1.0; duration: root.dur(900); easing.type: Easing.InOutSine }
                 }
 
                 SequentialAnimation on opacity {
-                    running: root.showGreenDot && root.animationsEnabled
+                    running: root.idleMode && root.animationsEnabled
                     loops: Animation.Infinite
                     NumberAnimation { to: 0.55; duration: root.dur(900); easing.type: Easing.InOutSine }
                     NumberAnimation { to: 1.0; duration: root.dur(900); easing.type: Easing.InOutSine }
@@ -851,17 +801,16 @@ PlasmoidItem {
             }
 
             StatusIcon {
-                visible: root.activeMode !== 0 && !root.showGreenDot
+                visible: root.activeMode !== Events.Mode.Media && !root.idleMode
                 mode: root.activeMode
-                iconName: root.notificationIcon
-                unread: root.unreadCount
+                iconName: mode === Events.Mode.Notification ? root.notificationIcon : root.statusIconName(mode)
                 Layout.preferredWidth: 24
                 Layout.preferredHeight: 24
             }
 
             PlasmaComponents.Label {
                 text: root.compactTitle
-                visible: !root.showGreenDot && text.length > 0
+                visible: !root.idleMode && text.length > 0
                 color: root.textPrimary
                 font.pointSize: 12
                 font.weight: Font.Medium
@@ -872,7 +821,7 @@ PlasmoidItem {
 
             Rectangle {
                 id: unreadBadge
-                visible: root.activeMode === 2 && root.unreadCount > 0
+                visible: root.activeMode === Events.Mode.Notification && root.unreadCount > 0
                 Layout.preferredWidth: 22
                 Layout.preferredHeight: 22
                 radius: 6
@@ -922,13 +871,42 @@ PlasmoidItem {
         id: expandedContent
 
         Item {
-            anchors.fill: parent
+            RowLayout {
+                id: eventSelector
+
+                anchors.top: parent.top
+                anchors.horizontalCenter: parent.horizontalCenter
+                height: visible ? 36 : 0
+                visible: root.availablePopupModes.length > 1
+                spacing: 4
+
+                Repeater {
+                    model: root.availablePopupModes
+
+                    PlasmaComponents.ToolButton {
+                        required property string modelData
+
+                        text: root.popupTabLabel(modelData)
+                        icon.name: root.statusIconName(modelData)
+                        display: QQC2.AbstractButton.IconOnly
+                        checkable: true
+                        checked: root.popupMode === modelData
+                        autoExclusive: true
+                        onClicked: root.selectedPopupMode = modelData
+                        QQC2.ToolTip.visible: hovered
+                        QQC2.ToolTip.text: text
+                    }
+                }
+            }
 
             Loader {
-                anchors.fill: parent
+                anchors.top: eventSelector.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
                 sourceComponent: {
-                    if (root.activeMode === 0) return musicExpanded
-                    if (root.activeMode === 2) return notificationExpanded
+                    if (root.popupMode === Events.Mode.Media) return musicExpanded
+                    if (root.popupMode === Events.Mode.Notification) return notificationExpanded
                     return statusExpanded
                 }
             }
@@ -1086,7 +1064,9 @@ PlasmoidItem {
             id: notifRoot
             anchors.fill: parent
 
-            readonly property bool hasActions: root.notificationActionLabels.length > 0
+            readonly property int actionCount: root.hasNotification
+                ? Math.min(2, root.notification.actionNames.length, root.notification.actionLabels.length) : 0
+            readonly property bool hasActions: actionCount > 0
 
             StatusIcon {
                 id: notifIcon
@@ -1095,9 +1075,8 @@ PlasmoidItem {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 44
                 height: 44
-                mode: 2
+                mode: Events.Mode.Notification
                 iconName: root.notificationIcon
-                unread: root.unreadCount
             }
 
             SoundBars {
@@ -1108,7 +1087,7 @@ PlasmoidItem {
                 anchors.topMargin: 14
                 width: 32
                 height: 24
-                playing: notificationPulse.running
+                playing: root.notificationPreview
             }
 
             Column {
@@ -1147,13 +1126,17 @@ PlasmoidItem {
                 anchors.right: notifBars.left
                 anchors.top: parent.top
                 anchors.bottom: notifRoot.hasActions ? notifActions.top : parent.bottom
-                enabled: root.notificationHasDefaultAction
-                onClicked: root.activateNotification()
+                property double pressedNotificationId: -1
+                enabled: root.hasNotification && root.notification.hasDefaultAction
+                onPressed: pressedNotificationId = root.notification.notificationId
+                onClicked: root.activateNotification(pressedNotificationId)
             }
 
-            Row {
+            RowLayout {
                 id: notifActions
                 visible: notifRoot.hasActions
+                anchors.left: parent.left
+                anchors.leftMargin: 16
                 anchors.right: parent.right
                 anchors.rightMargin: 16
                 anchors.bottom: parent.bottom
@@ -1161,11 +1144,29 @@ PlasmoidItem {
                 spacing: 8
 
                 Repeater {
-                    model: Math.min(2, root.notificationActionLabels.length)
+                    model: notifRoot.actionCount
 
-                    ActionPill {
-                        label: root.notificationActionLabels[index] || ""
-                        onTriggered: root.invokeNotificationAction(index)
+                    PlasmaComponents.Button {
+                        id: notificationButton
+                        required property int index
+
+                        property double pressedNotificationId: -1
+                        property string pressedActionName: ""
+                        text: root.hasNotification ? root.notification.actionLabels[index] || "" : ""
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        contentItem: PlasmaComponents.Label {
+                            text: notificationButton.text
+                            elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        onPressed: {
+                            if (!root.hasNotification) return
+                            pressedNotificationId = root.notification.notificationId
+                            pressedActionName = root.notification.actionNames[index]
+                        }
+                        onClicked: root.invokeNotificationAction(pressedNotificationId, pressedActionName)
                     }
                 }
             }
@@ -1179,7 +1180,9 @@ PlasmoidItem {
             id: statusRoot
             anchors.fill: parent
 
-            readonly property bool hasProgress: root.activeMode === 5 || root.activeMode === 8
+            readonly property bool showingBuild: root.popupMode === Events.Mode.Build
+            readonly property bool showingDownloads: root.popupMode === Events.Mode.Downloads
+            readonly property bool hasProgress: showingBuild || showingDownloads
 
             StatusIcon {
                 id: statusIcon
@@ -1188,9 +1191,7 @@ PlasmoidItem {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 44
                 height: 44
-                mode: root.activeMode
-                iconName: root.notificationIcon
-                unread: root.unreadCount
+                mode: root.popupMode
             }
 
             Column {
@@ -1203,7 +1204,7 @@ PlasmoidItem {
 
                 PlasmaComponents.Label {
                     width: parent.width
-                    text: root.activeMode === 3 ? (root.keyboardLongName || root.keyboardShortName || Tr.t("Keyboard layout")) : root.compactTitle
+                    text: root.titleForMode(root.popupMode)
                     color: root.textPrimary
                     font.pointSize: 13
                     font.weight: Font.Medium
@@ -1212,13 +1213,15 @@ PlasmoidItem {
 
                 PlasmaComponents.Label {
                     width: parent.width
-                    text: root.activeMode === 1 ? Tr.t("Volume") :
-                          root.activeMode === 3 ? Tr.t("Keyboard layout") :
-                          root.activeMode === 4 ? Tr.t("Pomodoro session in progress") :
-                          root.activeMode === 5 ? (root.jobsCount > 0 ? Tr.tr("%1% complete", root.jobsPercent) : Tr.t("No active downloads")) :
-                          root.activeMode === 6 ? Tr.t("Connected") :
-                          root.activeMode === 7 ? Tr.t("Active capture or presentation mode") :
-                          root.activeMode === 8 ? (root.buildApp + (root.buildSuccess ? " · " + Tr.t("success") : " · " + Tr.t("failed"))) : Tr.t("Status")
+                    text: {
+                        switch (root.popupMode) {
+                        case Events.Mode.Keyboard: return Tr.t("Keyboard layout")
+                        case Events.Mode.Downloads: return Tr.tr("%1% complete", root.jobsPercent)
+                        case Events.Mode.Inhibited: return Tr.t("An application paused notifications")
+                        case Events.Mode.Build: return root.buildApp + " · " + (root.buildSuccess ? Tr.t("success") : Tr.t("failed"))
+                        default: return Qt.formatDate(root.currentTime, "dddd, d MMMM")
+                        }
+                    }
                     color: root.textSecondary
                     font.pointSize: 10
                     elide: Text.ElideRight
@@ -1232,11 +1235,10 @@ PlasmoidItem {
                     color: Qt.rgba(1, 1, 1, 0.18)
 
                     Rectangle {
-                        width: parent.width * (root.activeMode === 8 ? (root.buildSuccess ? 1 : 0.4) :
-                                               root.jobsPercent > 0 ? root.jobsPercent / 100 : 0.05)
+                        width: parent.width * (statusRoot.showingBuild ? 1 : Math.max(0, Math.min(100, root.jobsPercent)) / 100)
                         height: parent.height
                         radius: parent.radius
-                        color: root.activeMode === 8 ? (root.buildSuccess ? "#55e36a" : "#ff4f6f") : root.accent
+                        color: statusRoot.showingBuild ? (root.buildSuccess ? "#55e36a" : "#ff4f6f") : root.accent
 
                         Behavior on width { NumberAnimation { duration: root.dur(260); easing.type: Easing.OutCubic } }
                     }
@@ -1245,23 +1247,35 @@ PlasmoidItem {
         }
     }
 
+    function statusIconName(mode) {
+        switch (mode) {
+        case Events.Mode.Media: return "audio-x-generic"
+        case Events.Mode.Notification: return "notifications"
+        case Events.Mode.Keyboard: return "input-keyboard"
+        case Events.Mode.Downloads: return "download"
+        case Events.Mode.Inhibited: return "notifications-disabled"
+        case Events.Mode.Build: return buildSuccess ? "emblem-success" : "emblem-error"
+        default: return "chronometer"
+        }
+    }
+
     component StatusIcon: Item {
-        property int mode: 0
-        property int unread: 0
-        property string iconName: "notifications"
+        property string mode: Events.Mode.Clock
+        property string iconName: root.statusIconName(mode)
 
         Rectangle {
             anchors.fill: parent
             radius: width / 2
-            color: mode === 1 ? Qt.rgba(0.35, 0.42, 0.52, 0.35) :
-                   mode === 2 ? "#2da6e8" :
-                   mode === 3 ? Qt.rgba(0.5, 0.56, 0.68, 0.38) :
-                   mode === 4 ? "#e84855" :
-                   mode === 5 ? Qt.rgba(0.12, 0.6, 0.95, 0.34) :
-                   mode === 6 ? Qt.rgba(0.2, 0.9, 0.35, 0.24) :
-                   mode === 7 ? Qt.rgba(0.25, 1, 0.15, 0.28) :
-                   mode === 8 ? (root.buildSuccess ? Qt.rgba(0.33, 0.89, 0.41, 0.30) : Qt.rgba(0.92, 0.30, 0.36, 0.32)) :
-                   Qt.rgba(0.55, 0.4, 1, 0.3)
+            color: {
+                switch (mode) {
+                case Events.Mode.Notification: return "#2da6e8"
+                case Events.Mode.Keyboard: return Qt.rgba(0.5, 0.56, 0.68, 0.38)
+                case Events.Mode.Downloads: return Qt.rgba(0.12, 0.6, 0.95, 0.34)
+                case Events.Mode.Inhibited: return root.withAlpha(root.sharingDotColor, 28)
+                case Events.Mode.Build: return root.buildSuccess ? Qt.rgba(0.33, 0.89, 0.41, 0.30) : Qt.rgba(0.92, 0.30, 0.36, 0.32)
+                default: return Qt.rgba(0.55, 0.4, 1, 0.3)
+                }
+            }
 
             Behavior on color { ColorAnimation { duration: root.dur(160) } }
         }
@@ -1270,43 +1284,7 @@ PlasmoidItem {
             anchors.centerIn: parent
             width: parent.width * 0.62
             height: width
-            source: mode === 1 ? "audio-volume-high" :
-                    mode === 2 ? iconName :
-                    mode === 3 ? "input-keyboard" :
-                    mode === 4 ? "chronometer" :
-                    mode === 5 ? "download" :
-                    mode === 6 ? "security-high" :
-                    mode === 7 ? "krfb" :
-                    mode === 8 ? (root.buildSuccess ? "emblem-success" : "emblem-error") :
-                    "utilities-terminal"
-        }
-    }
-
-    component ActionPill: Rectangle {
-        property string label: ""
-        signal triggered()
-
-        height: 26
-        width: pillLabel.implicitWidth + 24
-        radius: height / 2
-        color: pillMouse.pressed ? Qt.lighter(root.accent, 1.15) : root.accent
-
-        Behavior on color { ColorAnimation { duration: root.dur(120) } }
-
-        PlasmaComponents.Label {
-            id: pillLabel
-            anchors.centerIn: parent
-            text: parent.label
-            color: "white"
-            font.pointSize: 10
-            font.weight: Font.Medium
-            elide: Text.ElideRight
-        }
-
-        MouseArea {
-            id: pillMouse
-            anchors.fill: parent
-            onClicked: parent.triggered()
+            source: iconName
         }
     }
 
@@ -1364,16 +1342,16 @@ PlasmoidItem {
                     yScale: playing ? 1 : 0.45
 
                     SequentialAnimation on yScale {
-                        running: playing
+                        running: playing && root.animationsEnabled && bar.visible
                         loops: Animation.Infinite
                         NumberAnimation {
                             to: 0.35 + ((index * 17) % 45) / 100
-                            duration: 260 + index * 45
+                            duration: root.dur(260 + index * 45)
                             easing.type: Easing.InOutSine
                         }
                         NumberAnimation {
                             to: 1
-                            duration: 260 + index * 45
+                            duration: root.dur(260 + index * 45)
                             easing.type: Easing.InOutSine
                         }
                     }
