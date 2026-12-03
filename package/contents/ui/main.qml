@@ -956,6 +956,7 @@ PlasmoidItem {
 
         QuickSettings {
             applet: root
+            mediaArtwork: quickMediaArtwork
             foreground: root.textPrimary
             secondary: root.textSecondary
             accent: root.accent
@@ -965,6 +966,12 @@ PlasmoidItem {
             maximumPanelWidth: root.systemWidthLimit
             maximumPanelHeight: root.systemHeightLimit
         }
+    }
+
+    Component {
+        id: quickMediaArtwork
+
+        MediaCompactIcon { artUrl: root.mediaArtUrl }
     }
 
     component SystemResizeEdge: MouseArea {

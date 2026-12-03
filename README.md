@@ -90,9 +90,10 @@ Displays build results directly in the capsule with dedicated success and failur
 * Brightness sliders for supported displays
 * Output volume and mute
 * Drag tiles to reorder them and choose which ones appear
+* Drag a tile to an open grid space or resize it by its lower-right corner
 * Configure the System panel size and transparency from its bottom edit controls
 * Open System only, with optional music and notification tiles
-* Choose CPU, RAM, or CPU temperature and show them as values, graphs, or gauges
+* Choose CPU, RAM, or CPU temperature and show them as values, graphs, or gauges. Larger graphs show the recorded range.
 * Drag a side edge to change the System panel width
 
 ### FPS Counter

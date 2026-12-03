@@ -12,6 +12,9 @@ ColumnLayout {
     required property color secondary
     required property color accent
     property Item monitor: null
+    readonly property bool roomy: width >= 205 || height >= 108
+    readonly property int chartHeight: Math.max(14, Math.min(74,
+        Math.floor((height - spacing * (metrics.count - 1)) / Math.max(1, metrics.count))))
     spacing: 4
 
     PlasmaComponents.Label {
@@ -36,13 +39,15 @@ ColumnLayout {
             readonly property real reading: temperature ? (view.monitor?.cpuTemp ?? 0)
                 : modelData === "cpu" ? (view.monitor?.cpuUsage ?? 0) : (view.monitor?.ramUsage ?? 0)
             readonly property real ratio: Math.max(0, Math.min(1, reading / 100))
+            readonly property string unit: temperature ? " °C" : "%"
             property var samples: []
             Layout.fillWidth: true
             spacing: 6
 
             PlasmaComponents.Label {
-                Layout.fillWidth: true
+                Layout.fillWidth: !(view.roomy && view.displayStyle === "graph")
                 Layout.minimumWidth: 0
+                Layout.maximumWidth: view.roomy ? Math.min(100, view.width / 3) : Number.POSITIVE_INFINITY
                 text: metric.temperature ? Tr.t("CPU temperature") : metric.modelData.toUpperCase()
                 color: view.secondary
                 font.pointSize: 9
@@ -53,8 +58,12 @@ ColumnLayout {
                 id: chart
 
                 visible: metric.available && (view.displayStyle === "graph" || view.displayStyle === "gauge")
-                Layout.preferredWidth: view.displayStyle === "gauge" ? 29 : 43
-                Layout.preferredHeight: view.displayStyle === "gauge" ? 25 : 19
+                Layout.fillWidth: view.roomy && view.displayStyle === "graph"
+                Layout.preferredWidth: view.displayStyle === "gauge"
+                    ? Math.min(view.roomy ? 70 : 29, view.chartHeight + 4)
+                    : view.roomy ? 90 : 43
+                Layout.minimumWidth: 24
+                Layout.preferredHeight: Math.min(view.chartHeight, view.roomy ? 74 : 23)
                 onVisibleChanged: requestPaint()
                 onWidthChanged: requestPaint()
                 onHeightChanged: requestPaint()
@@ -79,12 +88,21 @@ ColumnLayout {
                         ctx.arc(width / 2, height / 2, radius, start, start + sweep * metric.ratio)
                         ctx.stroke()
                     } else {
-                        const samples = metric.samples.length > 1 ? metric.samples : [metric.ratio, metric.ratio]
+                        const samples = metric.samples.length > 1 ? metric.samples : [metric.reading, metric.reading]
+                        if (view.roomy) {
+                            ctx.strokeStyle = Qt.rgba(view.secondary.r, view.secondary.g, view.secondary.b, 0.30)
+                            ctx.lineWidth = 1
+                            ctx.beginPath()
+                            ctx.moveTo(0, height / 2)
+                            ctx.lineTo(width, height / 2)
+                            ctx.stroke()
+                            ctx.lineWidth = 2
+                        }
                         ctx.strokeStyle = view.accent
                         ctx.beginPath()
                         for (let i = 0; i < samples.length; ++i) {
                             const x = 1 + (width - 2) * i / (samples.length - 1)
-                            const y = height - 1 - (height - 2) * samples[i]
+                            const y = height - 1 - (height - 2) * Math.max(0, Math.min(1, samples[i] / 100))
                             if (i === 0) ctx.moveTo(x, y)
                             else ctx.lineTo(x, y)
                         }
@@ -93,10 +111,26 @@ ColumnLayout {
                 }
             }
 
-            PlasmaComponents.Label {
-                text: metric.available ? Math.round(metric.reading) + (metric.temperature ? " °C" : "%") : "—"
-                color: view.foreground
-                font.pointSize: 9
+            ColumnLayout {
+                spacing: 1
+
+                PlasmaComponents.Label {
+                    Layout.alignment: Qt.AlignRight
+                    text: metric.available ? Math.round(metric.reading) + metric.unit : "—"
+                    color: view.foreground
+                    font.pointSize: view.roomy ? 10 : 9
+                }
+
+                PlasmaComponents.Label {
+                    visible: metric.available && view.roomy && view.width >= 205
+                        && view.chartHeight >= 28 && metric.samples.length > 1
+                    Layout.alignment: Qt.AlignRight
+                    text: visible ? Math.round(Math.min.apply(null, metric.samples)) + "–"
+                        + Math.round(Math.max.apply(null, metric.samples)) + metric.unit : ""
+                    Accessible.name: Tr.t("Recorded range") + " " + text
+                    color: view.secondary
+                    font.pointSize: 8
+                }
             }
 
             onRatioChanged: chart.requestPaint()
@@ -109,11 +143,11 @@ ColumnLayout {
 
             Timer {
                 interval: 1500
-                running: view.displayStyle === "graph" && metric.available
+                running: view.displayStyle !== "text" && metric.available
                 repeat: true
                 triggeredOnStart: true
                 onTriggered: {
-                    metric.samples = metric.samples.slice(-29).concat(metric.ratio)
+                    metric.samples = metric.samples.slice(-119).concat(metric.reading)
                     chart.requestPaint()
                 }
             }

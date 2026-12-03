@@ -21,20 +21,36 @@ Item {
     required property int maximumPanelWidth
     required property int maximumPanelHeight
     property Item monitor: null
+    required property Component mediaArtwork
     property bool editing: false
-    property string dropKey: ""
-    property string dragKey: ""
+    property string gestureKey: ""
+    property bool resizing: false
+    property point pointerOrigin
+    property point pointerScene
+    property point dragOffset
+    property var previewCell: null
+    readonly property int columns: 4
+    readonly property int gap: 8
+    readonly property int rowHeight: 48
+    readonly property real columnStep: (grid.width + gap) / columns
+    readonly property int rowStep: rowHeight + gap
     readonly property var enabledControls: Plasmoid.configuration.quickControls.split(",")
     readonly property var controls: ({
-        load: { title: Tr.t("System load"), icon: "utilities-system-monitor", content: loadTile },
-        wifi: { title: "Wi-Fi", icon: "network-wireless-symbolic", content: wifiTile, settings: "kcm_networkmanagement" },
-        bluetooth: { title: "Bluetooth", icon: "network-bluetooth-symbolic", content: bluetoothTile, settings: "kcm_bluetooth" },
-        brightness: { title: Tr.t("Brightness"), icon: "video-display-brightness-symbolic", content: brightnessTile },
-        volume: { title: Tr.t("Volume"), icon: "audio-volume-high-symbolic", content: volumeTile },
-        media: { title: Tr.t("Music"), icon: "audio-x-generic-symbolic", content: mediaTile },
-        notifications: { title: Tr.t("Notifications"), icon: "notifications", content: notificationsTile }
+        load: { title: Tr.t("System load"), icon: "utilities-system-monitor", content: loadTile, width: 2, height: 2, minHeight: 2 },
+        wifi: { title: "Wi-Fi", icon: "network-wireless-symbolic", content: wifiTile, compact: compactWifi,
+            settings: "kcm_networkmanagement", width: 2, height: 1, minHeight: 1 },
+        bluetooth: { title: "Bluetooth", icon: "network-bluetooth-symbolic", content: bluetoothTile, compact: compactBluetooth,
+            settings: "kcm_bluetooth", width: 2, height: 1, minHeight: 1 },
+        brightness: { title: Tr.t("Brightness"), icon: "video-display-brightness-symbolic", content: brightnessTile, width: 2, height: 2, minHeight: 2 },
+        volume: { title: Tr.t("Volume"), icon: "audio-volume-high-symbolic", content: volumeTile, width: 2, height: 2, minHeight: 2 },
+        media: { title: Tr.t("Music"), icon: "audio-x-generic-symbolic", content: mediaTile, width: 4, height: 3, minHeight: 2 },
+        notifications: { title: Tr.t("Notifications"), icon: "notifications", content: notificationsTile, width: 2, height: 2, minHeight: 2 }
     })
     readonly property var tileOrder: Policy.orderedKeys(Plasmoid.configuration.quickControlOrder, Object.keys(controls))
+    readonly property var visibleTiles: tileOrder.filter(key => enabledControls.includes(key))
+    readonly property var savedPlacements: Policy.readPlacements(Plasmoid.configuration.quickTilePlacements)
+    readonly property var tileLayout: Policy.tileLayout(visibleTiles, controls, savedPlacements, columns)
+    readonly property int occupiedRows: visibleTiles.reduce((rows, key) => Math.max(rows, tileLayout[key].row + tileLayout[key].height), 0)
 
     function setControl(key, enabled) {
         const selected = enabledControls.filter(control => control !== key)
@@ -42,20 +58,66 @@ Item {
         Plasmoid.configuration.quickControls = tileOrder.filter(control => selected.includes(control)).join(",")
     }
 
-    function moveTile(source, target) {
-        dropKey = ""
-        const order = Policy.moveBeforeOrAfter(tileOrder, source, target)
-        if (order !== tileOrder) Plasmoid.configuration.quickControlOrder = order.join(",")
+    function placeTile(key, cell) {
+        const current = tileLayout[key]
+        if (current.column === cell.column && current.row === cell.row && current.width === cell.width && current.height === cell.height) return
+        const preferred = Object.assign({}, tileLayout)
+        preferred[key] = cell
+        const packed = Policy.tileLayout(visibleTiles, controls, preferred, columns, key)
+        Plasmoid.configuration.quickTilePlacements = JSON.stringify(Object.assign({}, savedPlacements, packed))
     }
 
-    function tileAt(point, skipKey) {
-        const viewport = scroll.mapFromItem(null, point.x, point.y)
-        if (!scroll.contains(viewport)) return ""
-        for (let i = 0; i < tiles.count; ++i) {
-            const tile = tiles.itemAt(i)
-            if (tile && tile.modelData !== skipKey && tile.contains(tile.mapFromItem(null, point.x, point.y))) return tile.modelData
+    function beginGesture(key, point, resize) {
+        gestureKey = key
+        resizing = resize
+        pointerScene = point
+        pointerOrigin = grid.mapFromItem(null, point.x, point.y)
+        previewCell = tileLayout[key]
+    }
+
+    function updateGesture(point) {
+        if (!gestureKey) return
+        pointerScene = point
+        const position = grid.mapFromItem(null, point.x, point.y)
+        const dx = position.x - pointerOrigin.x
+        const dy = position.y - pointerOrigin.y
+        const original = tileLayout[gestureKey]
+        if (resizing) {
+            const size = Policy.tileSize(controls[gestureKey], {
+                width: original.width + dx / columnStep,
+                height: original.height + dy / rowStep
+            }, columns - original.column)
+            previewCell = Object.assign({}, original, size)
+        } else {
+            const x = Math.max(0, Math.min((columns - original.width) * columnStep, original.column * columnStep + dx))
+            const y = Math.max(0, Math.min(Policy.maxPositionRow * rowStep, original.row * rowStep + dy))
+            dragOffset = Qt.point(x - original.column * columnStep, y - original.row * rowStep)
+            previewCell = Object.assign({}, original, { column: Math.round(x / columnStep), row: Math.round(y / rowStep) })
         }
-        return ""
+    }
+
+    function endGesture(commit) {
+        const key = gestureKey
+        const cell = previewCell
+        gestureKey = ""
+        previewCell = null
+        dragOffset = Qt.point(0, 0)
+        if (commit && key) placeTile(key, cell)
+    }
+
+    Timer {
+        interval: 25
+        repeat: true
+        running: page.gestureKey.length > 0
+        onTriggered: {
+            const pointer = scroll.mapFromItem(null, page.pointerScene.x, page.pointerScene.y)
+            const step = pointer.y < 24 ? -9 : pointer.y > scroll.height - 24 ? 9 : 0
+            if (step === 0) return
+            const next = Math.max(0, Math.min(scroll.contentHeight - scroll.height, scroll.contentY + step))
+            if (next === scroll.contentY) return
+            scroll.contentY = next
+            page.updateGesture(page.pointerScene)
+        }
     }
 
     Loader {
@@ -96,49 +158,69 @@ Item {
             Layout.minimumHeight: 40
             clip: true
             contentWidth: width
-            contentHeight: grid.implicitHeight
+            contentHeight: grid.height
             flickableDirection: Flickable.VerticalFlick
             boundsBehavior: Flickable.StopAtBounds
             QQC2.ScrollBar.vertical: PlasmaComponents.ScrollBar {}
 
-            GridLayout {
+            Item {
                 id: grid
-                width: scroll.width - (scroll.contentHeight > scroll.height ? 8 : 0)
-                columns: width >= 328 ? 2 : 1
-                columnSpacing: 8
-                rowSpacing: 8
+                width: Math.max(1, scroll.width - page.gap)
+                height: {
+                    if (page.visibleTiles.length === 0) return emptyLabel.implicitHeight
+                    const previewRows = page.previewCell ? page.previewCell.row + page.previewCell.height : 0
+                    const rows = Math.max(page.occupiedRows, previewRows)
+                    return (rows + (page.editing ? 2 : 0)) * page.rowStep - page.gap
+                }
+
+                Rectangle {
+                    visible: page.previewCell !== null
+                    x: (page.previewCell?.column ?? 0) * page.columnStep
+                    y: (page.previewCell?.row ?? 0) * page.rowStep
+                    width: Math.max(0, (page.previewCell?.width ?? 0) * page.columnStep - page.gap)
+                    height: Math.max(0, (page.previewCell?.height ?? 0) * page.rowStep - page.gap)
+                    radius: 8
+                    color: Qt.rgba(page.accent.r, page.accent.g, page.accent.b, 0.20)
+                    border.color: page.accent
+                    z: 1
+                }
 
                 Repeater {
-                    id: tiles
-                    model: page.tileOrder.filter(key => page.enabledControls.includes(key))
+                    model: page.visibleTiles
 
                     Rectangle {
                         id: tile
 
                         required property string modelData
-                        required property int index
                         readonly property var definition: page.controls[modelData]
-                        property point dragOffset
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        Layout.preferredWidth: 1
-                        implicitHeight: Math.max(76, tileContent.implicitHeight + 20)
+                        readonly property var cell: page.tileLayout[modelData]
+                        readonly property bool inGesture: page.gestureKey === modelData
+                        readonly property var extent: inGesture && page.resizing && page.previewCell ? page.previewCell : cell
+                        readonly property bool compactRadio: Boolean(definition.compact) && extent.height === 1
+                        x: cell.column * page.columnStep
+                        y: cell.row * page.rowStep
+                        width: Math.max(0, extent.width * page.columnStep - page.gap)
+                        height: extent.height * page.rowStep - page.gap
+                        clip: true
                         radius: 8
-                        z: page.dragKey === modelData ? 2 : 0
-                        transform: Translate { x: tile.dragOffset.x; y: tile.dragOffset.y }
+                        z: inGesture ? 2 : 0
+                        transform: Translate {
+                            x: tile.inGesture && !page.resizing ? page.dragOffset.x : 0
+                            y: tile.inGesture && !page.resizing ? page.dragOffset.y : 0
+                        }
                         color: Qt.rgba(page.foreground.r, page.foreground.g, page.foreground.b, 0.06)
-                        border.color: page.dropKey === modelData ? page.accent : Qt.rgba(page.foreground.r, page.foreground.g, page.foreground.b, 0.12)
+                        border.color: tileDrag.activeFocus ? page.accent : Qt.rgba(page.foreground.r, page.foreground.g, page.foreground.b, 0.12)
 
                         ColumnLayout {
                             id: tileContent
                             anchors.fill: parent
-                            anchors.margins: 10
+                            anchors.margins: tile.compactRadio ? 6 : 8
                             spacing: 4
 
                             RowLayout {
                                 Layout.fillWidth: true
                                 Layout.minimumHeight: 24
-                                spacing: 6
+                                spacing: tile.compactRadio ? 4 : 6
 
                                 Kirigami.Icon {
                                     Layout.preferredWidth: 16
@@ -154,8 +236,14 @@ Item {
                                     elide: Text.ElideRight
                                 }
 
+                                Loader {
+                                    visible: active
+                                    active: tile.compactRadio
+                                    sourceComponent: tile.definition.compact ?? null
+                                }
+
                                 SettingsButton {
-                                    visible: Boolean(tile.definition.settings)
+                                    visible: Boolean(tile.definition.settings) && !(tile.compactRadio && page.editing)
                                     moduleName: tile.definition.settings || ""
                                     description: Tr.t("Open system settings") + " · " + tile.definition.title
                                 }
@@ -169,52 +257,70 @@ Item {
                             Loader {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
+                                visible: active
+                                active: !tile.compactRadio
                                 sourceComponent: tile.definition.content
                             }
                         }
 
                         MouseArea {
+                            id: tileDrag
                             anchors.fill: parent
                             enabled: page.editing
                             visible: enabled
                             cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                             preventStealing: true
                             activeFocusOnTab: enabled
-                            property point pressPoint
 
-                            function moveByKeyboard(offset) {
-                                const target = tiles.itemAt(tile.index + offset)
-                                if (target) Qt.callLater(page.moveTile, tile.modelData, target.modelData)
+                            function nudge(dx, dy) {
+                                const column = Math.max(0, Math.min(page.columns - tile.cell.width, tile.cell.column + dx))
+                                const row = Math.max(0, Math.min(Policy.maxPositionRow, tile.cell.row + dy))
+                                page.placeTile(tile.modelData, Object.assign({}, tile.cell, { column, row }))
                             }
 
-                            Keys.onLeftPressed: moveByKeyboard(-1)
-                            Keys.onRightPressed: moveByKeyboard(1)
-                            Keys.onUpPressed: moveByKeyboard(-grid.columns)
-                            Keys.onDownPressed: moveByKeyboard(grid.columns)
+                            Keys.onLeftPressed: nudge(-1, 0)
+                            Keys.onRightPressed: nudge(1, 0)
+                            Keys.onUpPressed: nudge(0, -1)
+                            Keys.onDownPressed: nudge(0, 1)
 
                             onPressed: mouse => {
                                 forceActiveFocus()
-                                pressPoint = mapToItem(null, mouse.x, mouse.y)
-                                page.dragKey = tile.modelData
+                                page.beginGesture(tile.modelData, mapToItem(null, mouse.x, mouse.y), false)
                             }
                             onPositionChanged: mouse => {
-                                if (!pressed) return
-                                const point = mapToItem(null, mouse.x, mouse.y)
-                                tile.dragOffset = Qt.point(point.x - pressPoint.x, point.y - pressPoint.y)
-                                page.dropKey = page.tileAt(point, tile.modelData)
+                                if (pressed) page.updateGesture(mapToItem(null, mouse.x, mouse.y))
                             }
-                            onReleased: {
-                                const target = page.dropKey
-                                tile.dragOffset = Qt.point(0, 0)
-                                page.dragKey = ""
-                                page.dropKey = ""
-                                if (target) Qt.callLater(page.moveTile, tile.modelData, target)
+                            onReleased: page.endGesture(true)
+                            onCanceled: page.endGesture(false)
+                        }
+
+                        MouseArea {
+                            id: tileResize
+                            visible: page.editing
+                            enabled: visible
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            width: 22
+                            height: 22
+                            cursorShape: Qt.SizeFDiagCursor
+                            preventStealing: true
+                            Accessible.name: Tr.t("Resize tile")
+                            hoverEnabled: true
+
+                            Kirigami.Icon {
+                                anchors.centerIn: parent
+                                width: 14
+                                height: width
+                                source: "transform-scale-symbolic"
+                                opacity: tileResize.containsMouse || tileResize.pressed ? 1 : 0.65
                             }
-                            onCanceled: {
-                                tile.dragOffset = Qt.point(0, 0)
-                                page.dragKey = ""
-                                page.dropKey = ""
+
+                            onPressed: mouse => page.beginGesture(tile.modelData, mapToItem(null, mouse.x, mouse.y), true)
+                            onPositionChanged: mouse => {
+                                if (pressed) page.updateGesture(mapToItem(null, mouse.x, mouse.y))
                             }
+                            onReleased: page.endGesture(true)
+                            onCanceled: page.endGesture(false)
                         }
 
                         IconButton {
@@ -248,8 +354,9 @@ Item {
                 }
 
                 Subtitle {
-                    visible: tiles.count === 0
-                    Layout.columnSpan: grid.columns
+                    id: emptyLabel
+                    visible: page.visibleTiles.length === 0
+                    width: parent.width
                     text: Tr.t("Select controls in Edit.")
                 }
             }
@@ -337,7 +444,7 @@ Item {
                 text: page.editing ? Tr.t("Done") : Tr.t("Edit")
                 onClicked: {
                     page.editing = !page.editing
-                    page.dropKey = ""
+                    page.endGesture(false)
                 }
             }
         }
@@ -419,6 +526,30 @@ Item {
     }
 
     Component {
+        id: compactWifi
+        PlasmaComponents.Switch {
+            enabled: wifi.item?.available ?? false
+            checked: wifi.item?.checked ?? false
+            Accessible.name: "Wi-Fi"
+            onToggled: wifi.item?.setChecked(checked)
+            QQC2.ToolTip.visible: hovered && Boolean(wifi.item?.networkName)
+            QQC2.ToolTip.text: wifi.item?.networkName ?? ""
+        }
+    }
+
+    Component {
+        id: compactBluetooth
+        PlasmaComponents.Switch {
+            enabled: bluetooth.item?.available ?? false
+            checked: bluetooth.item?.checked ?? false
+            Accessible.name: "Bluetooth"
+            onToggled: bluetooth.item?.setChecked(checked)
+            QQC2.ToolTip.visible: hovered && Boolean(bluetooth.item?.deviceName)
+            QQC2.ToolTip.text: bluetooth.item?.deviceName ?? ""
+        }
+    }
+
+    Component {
         id: brightnessTile
 
         ColumnLayout {
@@ -471,41 +602,56 @@ Item {
     Component {
         id: mediaTile
 
-        ColumnLayout {
-            spacing: 4
+        RowLayout {
+            id: player
+            spacing: 10
 
-            RowLayout {
-                Layout.fillWidth: true
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    spacing: 2
-
-                    Subtitle {
-                        text: page.applet.hasMedia ? (page.applet.mediaTitle || Tr.t("No title")) : Tr.t("No active player")
-                        color: page.foreground
-                    }
-
-                    Subtitle {
-                        visible: text.length > 0
-                        text: page.applet.hasMedia ? (page.applet.mediaArtist || page.applet.mediaIdentity) : ""
-                    }
-                }
-
-                IconButton {
-                    visible: page.applet.hasMedia
-                    enabled: Boolean(page.applet.mediaContainer)
-                    icon.name: page.applet.mediaPlaying ? "media-playback-pause" : "media-playback-start"
-                    text: page.applet.mediaPlaying ? Tr.t("Pause playback") : Tr.t("Resume playback")
-                    onClicked: page.applet.mediaContainer?.PlayPause()
-                }
+            Loader {
+                Layout.preferredWidth: Math.max(34, Math.min(104, player.height, player.width * 0.34))
+                Layout.preferredHeight: Layout.preferredWidth
+                sourceComponent: page.mediaArtwork
             }
 
-            PlasmaComponents.ProgressBar {
-                visible: page.applet.hasMedia && page.applet.mediaLength > 0
+            ColumnLayout {
                 Layout.fillWidth: true
-                value: page.applet.mediaProgress
+                Layout.minimumWidth: 0
+                spacing: 5
+
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 2
+
+                        Subtitle {
+                            text: page.applet.hasMedia ? (page.applet.mediaTitle || Tr.t("No title")) : Tr.t("No active player")
+                            color: page.foreground
+                            font.pointSize: player.width >= 250 ? 13 : 10
+                            font.weight: Font.DemiBold
+                        }
+
+                        Subtitle {
+                            visible: text.length > 0
+                            text: page.applet.hasMedia ? (page.applet.mediaArtist || page.applet.mediaIdentity) : ""
+                        }
+                    }
+
+                    IconButton {
+                        visible: page.applet.hasMedia
+                        enabled: Boolean(page.applet.mediaContainer)
+                        icon.name: page.applet.mediaPlaying ? "media-playback-pause" : "media-playback-start"
+                        text: page.applet.mediaPlaying ? Tr.t("Pause playback") : Tr.t("Resume playback")
+                        onClicked: page.applet.mediaContainer?.PlayPause()
+                    }
+                }
+
+                PlasmaComponents.ProgressBar {
+                    visible: page.applet.hasMedia && page.applet.mediaLength > 0
+                    Layout.fillWidth: true
+                    value: page.applet.mediaProgress
+                }
             }
         }
     }
@@ -514,6 +660,7 @@ Item {
         id: notificationsTile
 
         ColumnLayout {
+            id: notificationCard
             spacing: 4
 
             Subtitle {
@@ -525,7 +672,7 @@ Item {
                 visible: text.length > 0
                 text: page.applet.hasNotification ? (page.applet.notificationBody || page.applet.notificationApp) : ""
                 wrapMode: Text.Wrap
-                maximumLineCount: 2
+                maximumLineCount: notificationCard.height >= 72 ? 2 : 1
             }
 
             RowLayout {

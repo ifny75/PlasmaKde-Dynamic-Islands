@@ -2,6 +2,8 @@
 
 var translations = {
     ru: {
+        "Resize tile": "Изменить размер плитки",
+        "Recorded range": "Диапазон измерений",
         "Remove tile": "Убрать плитку",
         "Load display": "Вид нагрузки",
         "Values": "Значения",
@@ -131,6 +133,8 @@ var translations = {
         "Status": "Статус"
     },
     zh: {
+        "Resize tile": "调整磁贴大小",
+        "Recorded range": "记录范围",
         "Remove tile": "移除磁贴",
         "Load display": "负载显示",
         "Values": "数值",
@@ -260,6 +264,8 @@ var translations = {
         "Status": "状态"
     },
     ja: {
+        "Resize tile": "タイルのサイズを変更",
+        "Recorded range": "記録範囲",
         "Remove tile": "タイルを削除",
         "Load display": "負荷の表示形式",
         "Values": "数値",
@@ -389,6 +395,8 @@ var translations = {
         "Status": "状態"
     },
     de: {
+        "Resize tile": "Kachelgröße ändern",
+        "Recorded range": "Aufgezeichneter Bereich",
         "Remove tile": "Kachel entfernen",
         "Load display": "Auslastungsanzeige",
         "Values": "Werte",
@@ -518,6 +526,8 @@ var translations = {
         "Status": "Status"
     },
     sv: {
+        "Resize tile": "Ändra rutans storlek",
+        "Recorded range": "Inspelat intervall",
         "Remove tile": "Ta bort ruta",
         "Load display": "Belastningsvisning",
         "Values": "Värden",
@@ -647,6 +657,8 @@ var translations = {
         "Status": "Status"
     },
     be: {
+        "Resize tile": "Змяніць памер пліткі",
+        "Recorded range": "Дыяпазон вымярэнняў",
         "Remove tile": "Выдаліць плітку",
         "Load display": "Выгляд нагрузкі",
         "Values": "Значэнні",
@@ -776,6 +788,8 @@ var translations = {
         "Status": "Стан"
     },
     uk: {
+        "Resize tile": "Змінити розмір плитки",
+        "Recorded range": "Діапазон вимірювань",
         "Remove tile": "Прибрати плитку",
         "Load display": "Вигляд навантаження",
         "Values": "Значення",

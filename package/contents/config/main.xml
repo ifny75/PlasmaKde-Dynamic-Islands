@@ -55,6 +55,9 @@
         <entry name="quickControlOrder" type="String">
             <default>load,wifi,bluetooth,brightness,volume,media,notifications</default>
         </entry>
+        <entry name="quickTilePlacements" type="String">
+            <default>{}</default>
+        </entry>
         <entry name="quickSystemOnly" type="Bool">
             <default>false</default>
         </entry>
