@@ -38,8 +38,13 @@ PlasmoidItem {
     readonly property int compactWidth: Math.max(compactMinWidth, Math.min(compactMaxWidth, compactContentWidth + compactSidePadding * 2))
     readonly property int expandedWidth: popupMode === Events.Mode.Media ? Plasmoid.configuration.expandedWidthMusic
         : popupMode === Events.Mode.Notification ? Plasmoid.configuration.expandedWidthNotification
-        : popupMode === Events.Mode.System ? Math.max(360, Plasmoid.configuration.expandedWidthStatus)
+        : popupMode === Events.Mode.System ? systemWidth
         : Plasmoid.configuration.expandedWidthStatus
+    readonly property int systemWidthLimit: Math.min(760, popup.anchorScreen?.width ?? 760)
+    readonly property int systemHeightLimit: Math.min(680, Math.round((popup.anchorScreen?.height ?? 1000) * 0.8))
+    readonly property int systemWidth: Math.min(systemWidthLimit,
+        Math.max(360, Plasmoid.configuration.quickPanelWidth || Plasmoid.configuration.expandedWidthStatus))
+    readonly property int systemHeight: Math.min(systemHeightLimit, Plasmoid.configuration.quickPanelHeight)
     readonly property int compactHeight: 32
     readonly property int expandedHeight: Plasmoid.configuration.expandedHeight
     readonly property bool animationsEnabled: Plasmoid.configuration.animationsEnabled
@@ -666,7 +671,7 @@ PlasmoidItem {
             readonly property int contentHeight: {
                 switch (root.popupMode) {
                 case Events.Mode.System:
-                    return Math.min(290, Math.round((popup.anchorScreen?.height ?? 600) * 0.6))
+                    return root.systemHeight - 38
                 case Events.Mode.Media:
                     return Math.max(root.expandedHeight, 88)
                 case Events.Mode.Notification:
@@ -942,7 +947,12 @@ PlasmoidItem {
         QuickSettings {
             foreground: root.textPrimary
             secondary: root.textSecondary
+            accent: root.accent
             monitor: sysLoader.item
+            panelWidth: root.systemWidth
+            panelHeight: root.systemHeight
+            maximumPanelWidth: root.systemWidthLimit
+            maximumPanelHeight: root.systemHeightLimit
         }
     }
 

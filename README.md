@@ -89,7 +89,8 @@ Displays build results directly in the capsule with dedicated success and failur
 * Wi-Fi and Bluetooth switches
 * Brightness sliders for supported displays
 * Output volume and mute
-* Edit which controls appear and adjust the expanded panel's transparency
+* Drag tiles to reorder them and choose which ones appear
+* Configure the System panel size and transparency from its bottom edit controls
 
 ### FPS Counter
 

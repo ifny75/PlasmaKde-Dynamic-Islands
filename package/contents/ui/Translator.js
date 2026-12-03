@@ -2,6 +2,13 @@
 
 var translations = {
     ru: {
+        "Open system settings": "Открыть настройки системы",
+        "Show": "Показывать",
+        "Move earlier": "Переместить выше",
+        "Move later": "Переместить ниже",
+        "Panel width": "Ширина панели",
+        "Panel height": "Высота панели",
+        "Display": "Дисплей",
         "System": "Система",
         "System load": "Нагрузка на ПК",
         "Brightness": "Яркость",
@@ -110,6 +117,13 @@ var translations = {
         "Status": "Статус"
     },
     zh: {
+        "Open system settings": "打开系统设置",
+        "Show": "显示",
+        "Move earlier": "向前移动",
+        "Move later": "向后移动",
+        "Panel width": "面板宽度",
+        "Panel height": "面板高度",
+        "Display": "显示器",
         "System": "系统",
         "System load": "系统负载",
         "Brightness": "亮度",
@@ -218,6 +232,13 @@ var translations = {
         "Status": "状态"
     },
     ja: {
+        "Open system settings": "システム設定を開く",
+        "Show": "表示",
+        "Move earlier": "前に移動",
+        "Move later": "後ろに移動",
+        "Panel width": "パネルの幅",
+        "Panel height": "パネルの高さ",
+        "Display": "ディスプレイ",
         "System": "システム",
         "System load": "システム負荷",
         "Brightness": "明るさ",
@@ -326,6 +347,13 @@ var translations = {
         "Status": "状態"
     },
     de: {
+        "Open system settings": "Systemeinstellungen öffnen",
+        "Show": "Anzeigen",
+        "Move earlier": "Nach vorne verschieben",
+        "Move later": "Nach hinten verschieben",
+        "Panel width": "Panelbreite",
+        "Panel height": "Panelhöhe",
+        "Display": "Bildschirm",
         "System": "System",
         "System load": "Systemauslastung",
         "Brightness": "Helligkeit",
@@ -434,6 +462,13 @@ var translations = {
         "Status": "Status"
     },
     sv: {
+        "Open system settings": "Öppna systeminställningar",
+        "Show": "Visa",
+        "Move earlier": "Flytta tidigare",
+        "Move later": "Flytta senare",
+        "Panel width": "Panelens bredd",
+        "Panel height": "Panelens höjd",
+        "Display": "Bildskärm",
         "System": "System",
         "System load": "Systembelastning",
         "Brightness": "Ljusstyrka",
@@ -542,6 +577,13 @@ var translations = {
         "Status": "Status"
     },
     be: {
+        "Open system settings": "Адкрыць налады сістэмы",
+        "Show": "Паказваць",
+        "Move earlier": "Перамясціць вышэй",
+        "Move later": "Перамясціць ніжэй",
+        "Panel width": "Шырыня панэлі",
+        "Panel height": "Вышыня панэлі",
+        "Display": "Дысплей",
         "System": "Сістэма",
         "System load": "Нагрузка на ПК",
         "Brightness": "Яркасць",
@@ -650,6 +692,13 @@ var translations = {
         "Status": "Стан"
     },
     uk: {
+        "Open system settings": "Відкрити налаштування системи",
+        "Show": "Показувати",
+        "Move earlier": "Перемістити вище",
+        "Move later": "Перемістити нижче",
+        "Panel width": "Ширина панелі",
+        "Panel height": "Висота панелі",
+        "Display": "Дисплей",
         "System": "Система",
         "System load": "Навантаження на ПК",
         "Brightness": "Яскравість",
