@@ -663,10 +663,18 @@ PlasmoidItem {
 
             width: root.expandedWidth
             height: contentHeight + 38
-            readonly property int contentHeight: root.popupMode === Events.Mode.System
-                ? Math.min(290, Math.round((popup.anchorScreen?.height ?? 600) * 0.6))
-                : root.popupMode === Events.Mode.Notification && root.notificationActionCount > 0
-                    ? Math.max(root.expandedHeight, 112) : root.expandedHeight
+            readonly property int contentHeight: {
+                switch (root.popupMode) {
+                case Events.Mode.System:
+                    return Math.min(290, Math.round((popup.anchorScreen?.height ?? 600) * 0.6))
+                case Events.Mode.Media:
+                    return Math.max(root.expandedHeight, 88)
+                case Events.Mode.Notification:
+                    return root.notificationActionCount > 0 ? Math.max(root.expandedHeight, 112) : root.expandedHeight
+                default:
+                    return root.expandedHeight
+                }
+            }
             opacity: root.popupOpen ? 1 : 0
 
             Behavior on opacity { NumberAnimation { duration: root.dur(130); easing.type: Easing.OutCubic } }
@@ -1004,141 +1012,121 @@ PlasmoidItem {
         id: musicExpanded
 
         Item {
-            anchors.fill: parent
-
-            Image {
-                id: musicArt
-                anchors.left: parent.left
-                anchors.leftMargin: 16
-                anchors.verticalCenter: parent.verticalCenter
-                width: 52
-                height: 52
-                visible: source !== ""
-                source: root.mediaArtUrl
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                layer.enabled: true
-            }
-
-            Rectangle {
-                anchors.fill: musicArt
-                visible: root.mediaArtUrl === ""
-                radius: 8
-                color: Qt.rgba(0.92, 0.94, 0.96, 0.28)
-
-                Kirigami.Icon {
-                    anchors.centerIn: parent
-                    source: "audio-x-generic"
-                    width: 30
-                    height: 30
-                }
-            }
-
-            SoundBars {
-                id: musicBars
-                anchors.right: parent.right
-                anchors.rightMargin: 16
-                anchors.top: parent.top
-                anchors.topMargin: 16
-                width: 38
-                height: 28
-                playing: root.mediaPlaying
-            }
-
-            Row {
-                id: musicControls
-                anchors.right: parent.right
-                anchors.rightMargin: 16
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 14
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 16
+                anchors.topMargin: 8
+                anchors.bottomMargin: 8
                 spacing: 14
 
-                Kirigami.Icon {
-                    source: "media-skip-backward"
-                    width: 24
-                    height: 24
-                    anchors.verticalCenter: parent.verticalCenter
-                    opacity: root.mediaContainer ? 1 : 0.35
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: if (root.mediaContainer) root.mediaContainer.Previous()
-                    }
+                MediaCompactIcon {
+                    artUrl: root.mediaArtUrl
+                    Layout.preferredWidth: 52
+                    Layout.preferredHeight: 52
                 }
 
-                Kirigami.Icon {
-                    source: root.mediaPlaying ? "media-playback-pause" : "media-playback-start"
-                    width: 26
-                    height: 26
-                    anchors.verticalCenter: parent.verticalCenter
-                    opacity: root.mediaContainer ? 1 : 0.35
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 4
 
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: if (root.mediaContainer) root.mediaContainer.PlayPause()
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            spacing: 2
+
+                            PlasmaComponents.Label {
+                                Layout.fillWidth: true
+                                text: root.mediaTitle || Tr.t("No title")
+                                color: root.textPrimary
+                                font.pointSize: 14
+                                font.weight: Font.Medium
+                                elide: Text.ElideRight
+                            }
+
+                            PlasmaComponents.Label {
+                                Layout.fillWidth: true
+                                text: root.mediaArtist || root.mediaIdentity || Tr.t("Media player")
+                                color: root.textSecondary
+                                font.pointSize: 10
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        SoundBars {
+                            Layout.preferredWidth: 40
+                            Layout.preferredHeight: 28
+                            playing: root.mediaPlaying
+                        }
                     }
-                }
 
-                Kirigami.Icon {
-                    source: "media-skip-forward"
-                    width: 24
-                    height: 24
-                    anchors.verticalCenter: parent.verticalCenter
-                    opacity: root.mediaContainer ? 1 : 0.35
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
 
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: if (root.mediaContainer) root.mediaContainer.Next()
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 5
+                            radius: 3
+                            color: Qt.rgba(1, 1, 1, 0.22)
+
+                            Rectangle {
+                                width: parent.width * root.mediaProgress
+                                height: parent.height
+                                radius: parent.radius
+                                color: root.accent
+
+                                Behavior on width { NumberAnimation { duration: root.dur(220); easing.type: Easing.OutCubic } }
+                            }
+                        }
+
+                        Row {
+                            spacing: 14
+
+                            Kirigami.Icon {
+                                source: "media-skip-backward"
+                                width: 24
+                                height: 24
+                                anchors.verticalCenter: parent.verticalCenter
+                                opacity: root.mediaContainer ? 1 : 0.35
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: if (root.mediaContainer) root.mediaContainer.Previous()
+                                }
+                            }
+
+                            Kirigami.Icon {
+                                source: root.mediaPlaying ? "media-playback-pause" : "media-playback-start"
+                                width: 26
+                                height: 26
+                                anchors.verticalCenter: parent.verticalCenter
+                                opacity: root.mediaContainer ? 1 : 0.35
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: if (root.mediaContainer) root.mediaContainer.PlayPause()
+                                }
+                            }
+
+                            Kirigami.Icon {
+                                source: "media-skip-forward"
+                                width: 24
+                                height: 24
+                                anchors.verticalCenter: parent.verticalCenter
+                                opacity: root.mediaContainer ? 1 : 0.35
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: if (root.mediaContainer) root.mediaContainer.Next()
+                                }
+                            }
+                        }
                     }
-                }
-            }
-
-            PlasmaComponents.Label {
-                id: musicTitle
-                anchors.left: musicArt.right
-                anchors.leftMargin: 14
-                anchors.right: musicBars.left
-                anchors.rightMargin: 14
-                anchors.top: parent.top
-                anchors.topMargin: 16
-                text: root.mediaTitle || Tr.t("No title")
-                color: root.textPrimary
-                font.pointSize: 14
-                font.weight: Font.Medium
-                elide: Text.ElideRight
-            }
-
-            PlasmaComponents.Label {
-                anchors.left: musicArt.right
-                anchors.leftMargin: 14
-                anchors.right: musicBars.left
-                anchors.rightMargin: 14
-                anchors.top: musicTitle.bottom
-                anchors.topMargin: 2
-                text: root.mediaArtist || root.mediaIdentity || Tr.t("Media player")
-                color: root.textSecondary
-                font.pointSize: 10
-                elide: Text.ElideRight
-            }
-
-            Rectangle {
-                anchors.left: musicArt.right
-                anchors.leftMargin: 14
-                anchors.right: musicControls.left
-                anchors.rightMargin: 16
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 22
-                height: 5
-                radius: 3
-                color: Qt.rgba(1, 1, 1, 0.22)
-
-                Rectangle {
-                    width: parent.width * root.mediaProgress
-                    height: parent.height
-                    radius: parent.radius
-                    color: root.accent
-
-                    Behavior on width { NumberAnimation { duration: root.dur(220); easing.type: Easing.OutCubic } }
                 }
             }
         }
