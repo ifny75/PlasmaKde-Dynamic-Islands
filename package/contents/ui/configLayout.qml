@@ -8,8 +8,18 @@ Kirigami.FormLayout {
     id: page
 
     property string cfg_compactOrder: "content-time-fps"
+    property bool cfg_quickSystemOnly: false
     property alias cfg_moduleSeparators: separatorsSwitch.checked
     property alias cfg_popupGap: gapSpin.value
+
+    QQC2.ComboBox {
+        Kirigami.FormData.label: Tr.t("Open on click:")
+        currentIndex: page.cfg_quickSystemOnly ? 1 : 0
+        model: [Tr.t("Event tabs"), Tr.t("System panel only")]
+        onActivated: index => page.cfg_quickSystemOnly = index === 1
+    }
+
+    Item { Kirigami.FormData.isSection: true }
 
     QQC2.ComboBox {
         id: orderCombo

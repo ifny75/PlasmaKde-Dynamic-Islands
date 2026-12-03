@@ -604,10 +604,11 @@ Item {
 
         RowLayout {
             id: player
-            spacing: 10
+            readonly property bool narrow: width < 180
+            spacing: narrow ? 6 : 10
 
             Loader {
-                Layout.preferredWidth: Math.max(34, Math.min(104, player.height, player.width * 0.34))
+                Layout.preferredWidth: player.narrow ? 34 : Math.max(34, Math.min(104, player.height, player.width * 0.34))
                 Layout.preferredHeight: Layout.preferredWidth
                 sourceComponent: page.mediaArtwork
             }
@@ -615,42 +616,58 @@ Item {
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                spacing: 5
+                spacing: 3
+
+                Subtitle {
+                    text: page.applet.hasMedia ? (page.applet.mediaTitle || Tr.t("No title")) : Tr.t("No active player")
+                    color: page.foreground
+                    font.pointSize: player.width >= 250 ? 13 : 10
+                    font.weight: Font.DemiBold
+                }
+
+                Subtitle {
+                    visible: text.length > 0
+                    text: page.applet.hasMedia ? (page.applet.mediaArtist || page.applet.mediaIdentity) : ""
+                }
 
                 RowLayout {
+                    visible: page.applet.hasMedia
                     Layout.fillWidth: true
+                    spacing: 2
 
-                    ColumnLayout {
+                    PlasmaComponents.ProgressBar {
+                        visible: page.applet.mediaLength > 0
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        spacing: 2
+                        value: page.applet.mediaProgress
+                    }
 
-                        Subtitle {
-                            text: page.applet.hasMedia ? (page.applet.mediaTitle || Tr.t("No title")) : Tr.t("No active player")
-                            color: page.foreground
-                            font.pointSize: player.width >= 250 ? 13 : 10
-                            font.weight: Font.DemiBold
-                        }
-
-                        Subtitle {
-                            visible: text.length > 0
-                            text: page.applet.hasMedia ? (page.applet.mediaArtist || page.applet.mediaIdentity) : ""
-                        }
+                    Item {
+                        visible: page.applet.mediaLength <= 0
+                        Layout.fillWidth: true
                     }
 
                     IconButton {
-                        visible: page.applet.hasMedia
-                        enabled: Boolean(page.applet.mediaContainer)
+                        enabled: page.applet.mediaContainer?.canGoPrevious ?? false
+                        icon.name: "media-skip-backward"
+                        text: Tr.t("Previous track")
+                        onClicked: page.applet.mediaContainer?.Previous()
+                    }
+
+                    IconButton {
+                        enabled: page.applet.mediaPlaying ? (page.applet.mediaContainer?.canPause ?? false)
+                            : (page.applet.mediaContainer?.canPlay ?? false)
                         icon.name: page.applet.mediaPlaying ? "media-playback-pause" : "media-playback-start"
                         text: page.applet.mediaPlaying ? Tr.t("Pause playback") : Tr.t("Resume playback")
                         onClicked: page.applet.mediaContainer?.PlayPause()
                     }
-                }
 
-                PlasmaComponents.ProgressBar {
-                    visible: page.applet.hasMedia && page.applet.mediaLength > 0
-                    Layout.fillWidth: true
-                    value: page.applet.mediaProgress
+                    IconButton {
+                        enabled: page.applet.mediaContainer?.canGoNext ?? false
+                        icon.name: "media-skip-forward"
+                        text: Tr.t("Next track")
+                        onClicked: page.applet.mediaContainer?.Next()
+                    }
                 }
             }
         }

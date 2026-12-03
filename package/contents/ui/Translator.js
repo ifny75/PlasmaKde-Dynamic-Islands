@@ -2,6 +2,11 @@
 
 var translations = {
     ru: {
+        "Open on click:": "Открывать по клику:",
+        "Event tabs": "Вкладки событий",
+        "System panel only": "Только панель «Система»",
+        "Previous track": "Предыдущий трек",
+        "Next track": "Следующий трек",
         "Resize tile": "Изменить размер плитки",
         "Recorded range": "Диапазон измерений",
         "Remove tile": "Убрать плитку",
@@ -133,6 +138,11 @@ var translations = {
         "Status": "Статус"
     },
     zh: {
+        "Open on click:": "点击时打开：",
+        "Event tabs": "事件标签页",
+        "System panel only": "仅系统面板",
+        "Previous track": "上一曲",
+        "Next track": "下一曲",
         "Resize tile": "调整磁贴大小",
         "Recorded range": "记录范围",
         "Remove tile": "移除磁贴",
@@ -264,6 +274,11 @@ var translations = {
         "Status": "状态"
     },
     ja: {
+        "Open on click:": "クリックで開く内容:",
+        "Event tabs": "イベントタブ",
+        "System panel only": "システムパネルのみ",
+        "Previous track": "前のトラック",
+        "Next track": "次のトラック",
         "Resize tile": "タイルのサイズを変更",
         "Recorded range": "記録範囲",
         "Remove tile": "タイルを削除",
@@ -395,6 +410,11 @@ var translations = {
         "Status": "状態"
     },
     de: {
+        "Open on click:": "Beim Anklicken öffnen:",
+        "Event tabs": "Ereignisreiter",
+        "System panel only": "Nur die Systemübersicht",
+        "Previous track": "Vorheriger Titel",
+        "Next track": "Nächster Titel",
         "Resize tile": "Kachelgröße ändern",
         "Recorded range": "Aufgezeichneter Bereich",
         "Remove tile": "Kachel entfernen",
@@ -526,6 +546,11 @@ var translations = {
         "Status": "Status"
     },
     sv: {
+        "Open on click:": "Öppna vid klick:",
+        "Event tabs": "Händelseflikar",
+        "System panel only": "Bara systempanelen",
+        "Previous track": "Föregående spår",
+        "Next track": "Nästa spår",
         "Resize tile": "Ändra rutans storlek",
         "Recorded range": "Inspelat intervall",
         "Remove tile": "Ta bort ruta",
@@ -657,6 +682,11 @@ var translations = {
         "Status": "Status"
     },
     be: {
+        "Open on click:": "Адкрываць па націсканні:",
+        "Event tabs": "Укладкі падзей",
+        "System panel only": "Толькі панэль «Сістэма»",
+        "Previous track": "Папярэдні трэк",
+        "Next track": "Наступны трэк",
         "Resize tile": "Змяніць памер пліткі",
         "Recorded range": "Дыяпазон вымярэнняў",
         "Remove tile": "Выдаліць плітку",
@@ -788,6 +818,11 @@ var translations = {
         "Status": "Стан"
     },
     uk: {
+        "Open on click:": "Відкривати після натискання:",
+        "Event tabs": "Вкладки подій",
+        "System panel only": "Лише панель «Система»",
+        "Previous track": "Попередній трек",
+        "Next track": "Наступний трек",
         "Resize tile": "Змінити розмір плитки",
         "Recorded range": "Діапазон вимірювань",
         "Remove tile": "Прибрати плитку",
