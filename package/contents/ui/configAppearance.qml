@@ -13,7 +13,6 @@ Kirigami.FormLayout {
     property alias cfg_followSystemTheme: themeSwitch.checked
     property string cfg_backgroundColor: "#0b1622"
     property string cfg_accentColor: "#8d5cff"
-    property string cfg_idleDotColor: "#55e36a"
     property string cfg_sharingDotColor: "#ffaa33"
 
     QQC2.Switch {
@@ -58,7 +57,7 @@ Kirigami.FormLayout {
     RowLayout {
         Kirigami.FormData.label: Tr.t("Background opacity:")
         enabled: bgSwitch.checked
-        QQC2.Slider { id: opacitySlider; from: 20; to: 100; stepSize: 1; Layout.preferredWidth: Kirigami.Units.gridUnit * 10 }
+        QQC2.Slider { id: opacitySlider; from: 0; to: 100; stepSize: 1; Layout.preferredWidth: Kirigami.Units.gridUnit * 10 }
         QQC2.Label { text: opacitySlider.value + "%" }
     }
 
@@ -84,14 +83,6 @@ Kirigami.FormLayout {
         text: page.cfg_accentColor
         inputMask: "\\#HHHHHH"
         onEditingFinished: if (text.length === 7) page.cfg_accentColor = text
-    }
-
-    RowLayout {
-        Kirigami.FormData.label: Tr.t("Idle dot color:")
-        Repeater {
-            model: ["#55e36a", "#2da6e8", "#8d5cff", "#ffffff", "#ffaa33"]
-            ColorSwatch { swatch: modelData; selected: page.cfg_idleDotColor === modelData; onPicked: page.cfg_idleDotColor = modelData }
-        }
     }
 
     RowLayout {

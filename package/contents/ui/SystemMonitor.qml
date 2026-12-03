@@ -4,6 +4,8 @@ import org.kde.ksysguard.sensors as Sensors
 // Reads live CPU, memory and temperature via the Plasma sensors framework.
 // Loaded lazily by main.qml so a missing module degrades gracefully.
 Item {
+    readonly property bool cpuAvailable: cpuSensor.status === Sensors.Sensor.Ready && cpuSensor.value !== null
+    readonly property bool ramAvailable: ramTotal.value > 0 && ramUsed.status === Sensors.Sensor.Ready
     readonly property real cpuUsage: cpuSensor.value || 0
     readonly property real ramUsage: ramTotal.value > 0
         ? Math.max(0, Math.min(100, ramUsed.value / ramTotal.value * 100))

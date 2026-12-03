@@ -16,7 +16,7 @@ PlasmoidItem {
 
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
-    toolTipMainText: popupOpen ? "" : (compactTitle || clockDisplay)
+    toolTipMainText: popupOpen || hiddenWhileIdle ? "" : (compactTitle || timeText)
     toolTipSubText: {
         if (popupOpen) return ""
         if (activeMode === Events.Mode.Media) return mediaArtist || mediaIdentity || ""
@@ -29,14 +29,16 @@ PlasmoidItem {
     readonly property int compactSidePadding: 18
     readonly property int compactTextMaxWidth: 420
     readonly property int compactTextWidth: Math.min(compactTextMaxWidth, Math.ceil(compactTitleMetrics.width))
-    readonly property int compactLeadingWidth: idleMode ? 10 : activeMode === Events.Mode.Media ? (showInhibitionDot ? 86 : 68) : 24
+    readonly property int compactLeadingWidth: activeMode === Events.Mode.Media ? (showInhibitionDot ? 86 : 68) : 24
     readonly property int compactTrailingWidth: (activeMode === Events.Mode.Notification && unreadCount > 0 ? 22 : Math.ceil(compactTimeMetrics.width)) + (showFps ? 48 : 0)
-    readonly property int compactGapWidth: idleMode ? 8 : activeMode === Events.Mode.Media ? 24 : 16
+    readonly property int compactGapWidth: activeMode === Events.Mode.Media ? 24 : 16
     readonly property int compactSeparatorsWidth: moduleSeparators ? Math.max(0, compactVisibleList.length - 1) * 16 : 0
-    readonly property int compactContentWidth: compactLeadingWidth + compactTextWidth + compactTrailingWidth + compactGapWidth + compactSeparatorsWidth
+    readonly property int compactContentWidth: idleMode ? Math.ceil(compactTimeMetrics.width)
+        : compactLeadingWidth + compactTextWidth + compactTrailingWidth + compactGapWidth + compactSeparatorsWidth
     readonly property int compactWidth: Math.max(compactMinWidth, Math.min(compactMaxWidth, compactContentWidth + compactSidePadding * 2))
     readonly property int expandedWidth: popupMode === Events.Mode.Media ? Plasmoid.configuration.expandedWidthMusic
         : popupMode === Events.Mode.Notification ? Plasmoid.configuration.expandedWidthNotification
+        : popupMode === Events.Mode.System ? Math.max(360, Plasmoid.configuration.expandedWidthStatus)
         : Plasmoid.configuration.expandedWidthStatus
     readonly property int compactHeight: 32
     readonly property int expandedHeight: Plasmoid.configuration.expandedHeight
@@ -58,7 +60,6 @@ PlasmoidItem {
     readonly property color textSecondary: followTheme
         ? withAlpha(Kirigami.Theme.textColor, 75)
         : Qt.rgba(1, 1, 1, 0.74)
-    readonly property string idleDotColor: Plasmoid.configuration.idleDotColor
     readonly property string sharingDotColor: Plasmoid.configuration.sharingDotColor
     readonly property string timeText: {
         let fmt = Plasmoid.configuration.use24HourClock ? "HH:mm" : "h:mm"
@@ -68,12 +69,10 @@ PlasmoidItem {
         if (!Plasmoid.configuration.use24HourClock) {
             fmt += " AP"
         }
-        let out = Qt.formatTime(currentTime, fmt)
-        if (Plasmoid.configuration.showDate) {
-            out = Qt.formatDate(currentTime, "ddd d") + "  " + out
-        }
-        return out
+        return Qt.formatTime(currentTime, fmt)
     }
+    readonly property string compactTimeText: !idleMode && Plasmoid.configuration.showDate
+        ? Qt.formatDate(currentTime, "ddd d") + "  " + timeText : timeText
 
     readonly property bool enableMedia: Plasmoid.configuration.enableMedia
     readonly property bool enableNotifications: Plasmoid.configuration.enableNotifications
@@ -102,6 +101,8 @@ PlasmoidItem {
     }
     readonly property bool moduleSeparators: Plasmoid.configuration.moduleSeparators
     readonly property var compactVisibleList: {
+        if (idleMode) return ["time"]
+
         let out = []
         for (let i = 0; i < compactOrderList.length; i++) {
             const m = compactOrderList[i]
@@ -133,9 +134,6 @@ PlasmoidItem {
         return parts.join("  ")
     }
     readonly property bool sysReady: statsText.length > 0 && (cpuUsage > 0 || ramUsage > 0 || cpuTemp > 0)
-    property bool sysPhase: false
-    readonly property bool showSysStats: enableSysMonitor && idleMode && sysPhase && sysReady
-    readonly property string clockDisplay: showSysStats ? statsText : timeText
     readonly property int fps: fpsMeter.smoothFrameTime > 0 ? Math.round(1 / fpsMeter.smoothFrameTime) : 0
 
     readonly property bool hasMedia: enableMedia && mediaRepeater.count > 0
@@ -145,6 +143,8 @@ PlasmoidItem {
         || Number(notificationSettings.notificationsInhibitedUntil) > Number(currentTime)
     readonly property var notification: notificationItem ? notificationItem.entry : null
     readonly property bool hasNotification: enableNotifications && notification !== null
+    readonly property int notificationActionCount: hasNotification
+        ? Math.min(2, notification.actionNames.length, notification.actionLabels.length) : 0
     readonly property bool notificationPreview: hasNotification && !notificationsSilenced && notificationPulse.running
         && notification.notificationId === announcedNotificationId
     readonly property bool hasJobs: enableDownloads && jobsModel.activeJobsCount > 0
@@ -158,6 +158,9 @@ PlasmoidItem {
         downloads: hasJobs
     })
     readonly property bool idleMode: activeMode === Events.Mode.Clock
+    // Keep the panel item accessible in edit mode and keep an open popup anchored.
+    readonly property bool hiddenWhileIdle: Plasmoid.configuration.hideWhenIdle && idleMode
+        && !popup.visible && !(Plasmoid.containment?.corona?.editMode ?? false)
     readonly property var availablePopupModes: Events.popupModes(activeMode, hasMedia, hasNotification, hasJobs)
     readonly property string popupMode: availablePopupModes.includes(selectedPopupMode) ? selectedPopupMode : activeMode
     readonly property string compactTitle: idleMode ? "" : titleForMode(activeMode)
@@ -195,12 +198,12 @@ PlasmoidItem {
     property string buildLabel: ""
     property string buildApp: ""
 
-    Layout.minimumWidth: compactWidth
-    Layout.minimumHeight: compactHeight
-    Layout.preferredWidth: compactWidth
-    Layout.preferredHeight: compactHeight
-    Layout.maximumWidth: compactWidth
-    Layout.maximumHeight: compactHeight
+    Layout.minimumWidth: Layout.preferredWidth
+    Layout.minimumHeight: Layout.preferredHeight
+    Layout.preferredWidth: hiddenWhileIdle ? 0 : compactWidth
+    Layout.preferredHeight: hiddenWhileIdle ? 0 : compactHeight
+    Layout.maximumWidth: Layout.preferredWidth
+    Layout.maximumHeight: Layout.preferredHeight
 
     implicitWidth: Layout.preferredWidth
     implicitHeight: Layout.preferredHeight
@@ -214,8 +217,8 @@ PlasmoidItem {
 
     TextMetrics {
         id: compactTimeMetrics
-        text: root.clockDisplay
-        font.pointSize: root.showSysStats ? 12 : 16
+        text: root.compactTimeText
+        font.pointSize: 16
         font.weight: Font.Medium
     }
 
@@ -223,22 +226,14 @@ PlasmoidItem {
     // the whole widget — the Loader just fails and stats fall back to the clock.
     Loader {
         id: sysLoader
-        active: root.enableSysMonitor
+        active: popup.visible && ((root.enableSysMonitor && root.popupMode === Events.Mode.Clock)
+            || (root.popupMode === Events.Mode.System && Plasmoid.configuration.quickControls.split(",").includes("load")))
         source: "SystemMonitor.qml"
     }
 
     FrameAnimation {
         id: fpsMeter
-        running: root.showFps
-    }
-
-    Timer {
-        id: sysRotateTimer
-        interval: Math.max(3, Plasmoid.configuration.sysMonitorInterval) * 1000
-        running: root.enableSysMonitor && root.idleMode
-        repeat: true
-        onTriggered: root.sysPhase = !root.sysPhase
-        onRunningChanged: if (!running) root.sysPhase = false
+        running: root.showFps && (!root.idleMode || (popup.visible && root.popupMode === Events.Mode.Clock))
     }
 
     function dur(ms) {
@@ -269,7 +264,7 @@ PlasmoidItem {
         case Events.Mode.Downloads: return Tr.t("Download active")
         case Events.Mode.Inhibited: return Tr.t("Notifications paused")
         case Events.Mode.Build: return buildLabel || (buildSuccess ? Tr.t("Build succeeded") : Tr.t("Build failed"))
-        default: return clockDisplay
+        default: return timeText
         }
     }
 
@@ -278,6 +273,7 @@ PlasmoidItem {
         case Events.Mode.Media: return Tr.t("Music")
         case Events.Mode.Notification: return Tr.t("Notifications")
         case Events.Mode.Downloads: return Tr.t("Downloads")
+        case Events.Mode.System: return Tr.t("System")
         case Events.Mode.Clock: return Tr.t("Clock")
         default: return Tr.t("Status")
         }
@@ -387,6 +383,8 @@ PlasmoidItem {
     function openPopup() {
         popupCloseTimer.stop()
         selectedPopupMode = activeMode
+        const origin = root.mapToGlobal(0, 0)
+        popup.anchorRect = Qt.rect(origin.x, origin.y, root.width, root.height)
         popup.visible = true
         popupOpen = true
     }
@@ -536,6 +534,7 @@ PlasmoidItem {
         id: mouseArea
 
         anchors.fill: parent
+        enabled: !root.hiddenWhileIdle
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
         property double pressedNotificationId: -1
@@ -559,6 +558,7 @@ PlasmoidItem {
         id: island
 
         anchors.centerIn: parent
+        visible: !root.hiddenWhileIdle
         width: root.compactWidth
         height: root.compactHeight
         radius: height / 2
@@ -581,6 +581,7 @@ PlasmoidItem {
             id: compactLoader
 
             anchors.fill: parent
+            active: !root.hiddenWhileIdle
             sourceComponent: compactContent
 
             onLoaded: {
@@ -613,11 +614,35 @@ PlasmoidItem {
     PlasmaCore.Dialog {
         id: popup
 
-        visualParent: root
-        location: Plasmoid.location
+        // Floating dialogs use no panel slide effect. Place this window in screen coordinates.
+        transientParent: root.Window.window
+        location: PlasmaCore.Types.Floating
         visible: false
-        x: Math.round((root.compactWidth - root.expandedWidth) / 2)
-        y: root.compactHeight + Plasmoid.configuration.popupGap
+        width: popupContent.width
+        height: popupContent.height
+        property rect anchorRect
+        readonly property int gap: Plasmoid.configuration.popupGap
+        readonly property var anchorScreen: transientParent ? transientParent.screen : null
+        x: {
+            let left = anchorRect.x + (anchorRect.width - width) / 2
+            if (Plasmoid.location === PlasmaCore.Types.LeftEdge) left = anchorRect.x + anchorRect.width + gap
+            if (Plasmoid.location === PlasmaCore.Types.RightEdge) left = anchorRect.x - width - gap
+            if (!anchorScreen) return Math.round(left)
+            return Math.round(Math.max(anchorScreen.virtualX, Math.min(left, anchorScreen.virtualX + anchorScreen.width - width)))
+        }
+        y: {
+            let top = anchorRect.y + (anchorRect.height - height) / 2
+            if (Plasmoid.location === PlasmaCore.Types.TopEdge) {
+                top = anchorRect.y + anchorRect.height + gap
+            } else if (Plasmoid.location !== PlasmaCore.Types.LeftEdge && Plasmoid.location !== PlasmaCore.Types.RightEdge) {
+                top = anchorRect.y - height - gap
+                if (top < anchorScreen?.virtualY && Plasmoid.location !== PlasmaCore.Types.BottomEdge) {
+                    top = anchorRect.y + anchorRect.height + gap
+                }
+            }
+            if (!anchorScreen) return Math.round(top)
+            return Math.round(Math.max(anchorScreen.virtualY, Math.min(top, anchorScreen.virtualY + anchorScreen.height - height)))
+        }
         hideOnWindowDeactivate: true
         backgroundHints: PlasmaCore.Dialog.NoBackground
 
@@ -634,20 +659,22 @@ PlasmoidItem {
         }
 
         mainItem: Item {
+            id: popupContent
+
             width: root.expandedWidth
-            height: root.expandedHeight + (root.availablePopupModes.length > 1 ? 36 : 0)
+            height: contentHeight + 38
+            readonly property int contentHeight: root.popupMode === Events.Mode.System
+                ? Math.min(290, Math.round((popup.anchorScreen?.height ?? 600) * 0.6))
+                : root.popupMode === Events.Mode.Notification && root.notificationActionCount > 0
+                    ? Math.max(root.expandedHeight, 112) : root.expandedHeight
             opacity: root.popupOpen ? 1 : 0
-            scale: root.popupOpen ? 1 : 0.92
 
-            Behavior on opacity { NumberAnimation { duration: root.animationsEnabled ? Math.round(130 * root.animMultiplier) : 0; easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: root.animationsEnabled ? Math.round(170 * root.animMultiplier) : 0; easing.type: Easing.OutBack } }
+            Behavior on opacity { NumberAnimation { duration: root.dur(130); easing.type: Easing.OutCubic } }
 
-            MouseArea {
-                id: popupMouseArea
-
-                anchors.fill: parent
-                hoverEnabled: true
-                onExited: root.closePopup()
+            Shortcut {
+                sequence: "Escape"
+                enabled: root.popupOpen
+                onActivated: root.closePopup()
             }
 
             Rectangle {
@@ -663,34 +690,9 @@ PlasmoidItem {
                     anchors.fill: parent
                     active: popup.visible
                     sourceComponent: expandedContent
-
-                    onLoaded: {
-                        item.opacity = 0
-                        item.scale = 0.97
-                        expandedFade.target = item
-                        expandedScale.target = item
-                        expandedFade.restart()
-                        expandedScale.restart()
-                    }
                 }
             }
         }
-    }
-
-    NumberAnimation {
-        id: expandedFade
-        property: "opacity"
-        to: 1
-        duration: root.dur(120)
-        easing.type: Easing.OutCubic
-    }
-
-    NumberAnimation {
-        id: expandedScale
-        property: "scale"
-        to: 1
-        duration: root.dur(160)
-        easing.type: Easing.OutCubic
     }
 
     Component {
@@ -709,7 +711,7 @@ PlasmoidItem {
 
                 RowLayout {
                     Layout.alignment: Qt.AlignVCenter
-                    Layout.fillWidth: modelData === "content"
+                    Layout.fillWidth: root.idleMode || modelData === "content"
                     spacing: root.moduleSeparators ? 6 : 8
 
                     PlasmaComponents.Label {
@@ -723,7 +725,7 @@ PlasmoidItem {
 
                     Loader {
                         Layout.alignment: Qt.AlignVCenter
-                        Layout.fillWidth: modelData === "content"
+                        Layout.fillWidth: root.idleMode || modelData === "content"
                         sourceComponent: modelData === "time" ? compactTimeBlock
                                        : modelData === "fps" ? compactFpsBlock
                                        : compactContentBlock
@@ -776,30 +778,6 @@ PlasmoidItem {
                 Layout.preferredHeight: 22
             }
 
-            Rectangle {
-                id: idleDot
-                visible: root.idleMode
-                Layout.preferredWidth: 10
-                Layout.preferredHeight: 10
-                radius: 5
-                color: root.idleDotColor
-                transformOrigin: Item.Center
-
-                SequentialAnimation on scale {
-                    running: root.idleMode && root.animationsEnabled
-                    loops: Animation.Infinite
-                    NumberAnimation { to: 1.35; duration: root.dur(900); easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 1.0; duration: root.dur(900); easing.type: Easing.InOutSine }
-                }
-
-                SequentialAnimation on opacity {
-                    running: root.idleMode && root.animationsEnabled
-                    loops: Animation.Infinite
-                    NumberAnimation { to: 0.55; duration: root.dur(900); easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 1.0; duration: root.dur(900); easing.type: Easing.InOutSine }
-                }
-            }
-
             StatusIcon {
                 visible: root.activeMode !== Events.Mode.Media && !root.idleMode
                 mode: root.activeMode
@@ -849,9 +827,10 @@ PlasmoidItem {
         id: compactTimeBlock
 
         PlasmaComponents.Label {
-            text: root.clockDisplay
+            text: root.compactTimeText
             color: root.textPrimary
-            font.pointSize: root.showSysStats ? 12 : 16
+            horizontalAlignment: root.idleMode ? Text.AlignHCenter : Text.AlignLeft
+            font.pointSize: 16
             font.weight: Font.Medium
         }
     }
@@ -875,17 +854,30 @@ PlasmoidItem {
                 id: eventSelector
 
                 anchors.top: parent.top
-                anchors.horizontalCenter: parent.horizontalCenter
-                height: visible ? 36 : 0
-                visible: root.availablePopupModes.length > 1
-                spacing: 4
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: 14
+                anchors.rightMargin: 8
+                height: 38
+                spacing: 2
+
+                PlasmaComponents.Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: root.popupTabLabel(root.popupMode)
+                    color: root.textPrimary
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                }
 
                 Repeater {
-                    model: root.availablePopupModes
+                    model: root.availablePopupModes.length > 1 ? root.availablePopupModes : []
 
                     PlasmaComponents.ToolButton {
                         required property string modelData
 
+                        Layout.preferredWidth: root.availablePopupModes.length > 5 ? 24 : 28
+                        Layout.preferredHeight: 28
                         text: root.popupTabLabel(modelData)
                         icon.name: root.statusIconName(modelData)
                         display: QQC2.AbstractButton.IconOnly
@@ -897,6 +889,27 @@ PlasmoidItem {
                         QQC2.ToolTip.text: text
                     }
                 }
+
+                PlasmaComponents.ToolButton {
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
+                    text: Tr.t("Close")
+                    icon.name: "window-close"
+                    display: QQC2.AbstractButton.IconOnly
+                    onClicked: root.closePopup()
+                    QQC2.ToolTip.visible: hovered
+                    QQC2.ToolTip.text: text
+                }
+            }
+
+            Rectangle {
+                anchors.top: eventSelector.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: 12
+                anchors.topMargin: 0
+                height: 1
+                color: root.withAlpha(root.textPrimary, 16)
             }
 
             Loader {
@@ -907,7 +920,81 @@ PlasmoidItem {
                 sourceComponent: {
                     if (root.popupMode === Events.Mode.Media) return musicExpanded
                     if (root.popupMode === Events.Mode.Notification) return notificationExpanded
+                    if (root.popupMode === Events.Mode.System) return quickSettingsExpanded
+                    if (root.popupMode === Events.Mode.Clock) return clockExpanded
                     return statusExpanded
+                }
+            }
+        }
+    }
+
+    Component {
+        id: quickSettingsExpanded
+
+        QuickSettings {
+            foreground: root.textPrimary
+            secondary: root.textSecondary
+            monitor: sysLoader.item
+        }
+    }
+
+    Component {
+        id: clockExpanded
+
+        Item {
+            RowLayout {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: 16
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 12
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 2
+
+                    PlasmaComponents.Label {
+                        Layout.fillWidth: true
+                        text: root.timeText
+                        color: root.textPrimary
+                        font.pointSize: 24
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+
+                    PlasmaComponents.Label {
+                        Layout.fillWidth: true
+                        text: Qt.formatDate(root.currentTime, "dddd, d MMMM")
+                        color: root.textSecondary
+                        elide: Text.ElideRight
+                    }
+                }
+
+                ColumnLayout {
+                    id: clockDetails
+                    readonly property bool showStats: root.enableSysMonitor && root.sysReady
+                    visible: showStats || root.showFps
+                    Layout.maximumWidth: parent.width * 0.48
+                    spacing: 2
+
+                    PlasmaComponents.Label {
+                        visible: clockDetails.showStats
+                        Layout.fillWidth: true
+                        text: root.statsText
+                        color: root.textSecondary
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        horizontalAlignment: Text.AlignRight
+                    }
+
+                    PlasmaComponents.Label {
+                        visible: root.showFps
+                        Layout.alignment: Qt.AlignRight
+                        text: root.fps + " fps"
+                        color: root.fpsStyle === "plain" ? root.textPrimary : root.accent
+                    }
                 }
             }
         }
@@ -1064,72 +1151,61 @@ PlasmoidItem {
             id: notifRoot
             anchors.fill: parent
 
-            readonly property int actionCount: root.hasNotification
-                ? Math.min(2, root.notification.actionNames.length, root.notification.actionLabels.length) : 0
-            readonly property bool hasActions: actionCount > 0
+            readonly property bool hasActions: root.notificationActionCount > 0
 
-            StatusIcon {
-                id: notifIcon
+            Item {
                 anchors.left: parent.left
-                anchors.leftMargin: 16
-                anchors.verticalCenter: parent.verticalCenter
-                width: 44
-                height: 44
-                mode: Events.Mode.Notification
-                iconName: root.notificationIcon
-            }
-
-            SoundBars {
-                id: notifBars
                 anchors.right: parent.right
-                anchors.rightMargin: 16
-                anchors.top: parent.top
-                anchors.topMargin: 14
-                width: 32
-                height: 24
-                playing: root.notificationPreview
-            }
-
-            Column {
-                anchors.left: notifIcon.right
-                anchors.leftMargin: 14
-                anchors.right: notifBars.left
-                anchors.rightMargin: 14
-                anchors.top: parent.top
-                anchors.topMargin: notifRoot.hasActions ? 12 : 0
-                anchors.verticalCenter: notifRoot.hasActions ? undefined : parent.verticalCenter
-                spacing: 3
-
-                PlasmaComponents.Label {
-                    width: parent.width
-                    text: root.notificationTitle || Tr.t("Notification")
-                    color: root.textPrimary
-                    font.pointSize: 13
-                    font.weight: Font.Medium
-                    elide: Text.ElideRight
-                }
-
-                PlasmaComponents.Label {
-                    width: parent.width
-                    text: root.notificationBody || root.notificationApp || (root.unreadCount > 0 ? Tr.tr("%1 unread", root.unreadCount) : Tr.t("New notification"))
-                    color: root.textSecondary
-                    font.pointSize: 10
-                    wrapMode: Text.WordWrap
-                    maximumLineCount: notifRoot.hasActions ? 1 : Plasmoid.configuration.notificationBodyLines
-                    elide: Text.ElideRight
-                }
-            }
-
-            // Click the icon/text region to trigger the default action (open the app).
-            MouseArea {
-                anchors.left: parent.left
-                anchors.right: notifBars.left
                 anchors.top: parent.top
                 anchors.bottom: notifRoot.hasActions ? notifActions.top : parent.bottom
-                property double pressedNotificationId: -1
-                enabled: root.hasNotification && root.notification.hasDefaultAction
-                onPressed: pressedNotificationId = root.notification.notificationId
-                onClicked: root.activateNotification(pressedNotificationId)
+                anchors.margins: 16
+                anchors.topMargin: 8
+                anchors.bottomMargin: 8
+
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 12
+
+                    StatusIcon {
+                        Layout.preferredWidth: 40
+                        Layout.preferredHeight: 40
+                        mode: Events.Mode.Notification
+                        iconName: root.notificationIcon
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 3
+
+                        PlasmaComponents.Label {
+                            Layout.fillWidth: true
+                            text: root.notificationTitle || Tr.t("Notification")
+                            color: root.textPrimary
+                            font.pointSize: 13
+                            font.weight: Font.Medium
+                            elide: Text.ElideRight
+                        }
+
+                        PlasmaComponents.Label {
+                            Layout.fillWidth: true
+                            text: root.notificationBody || root.notificationApp || (root.unreadCount > 0 ? Tr.tr("%1 unread", root.unreadCount) : Tr.t("New notification"))
+                            color: root.textSecondary
+                            font.pointSize: 10
+                            wrapMode: Text.Wrap
+                            maximumLineCount: notifRoot.hasActions ? Math.min(2, Plasmoid.configuration.notificationBodyLines) : Plasmoid.configuration.notificationBodyLines
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    property double pressedNotificationId: -1
+                    enabled: root.hasNotification && root.notification.hasDefaultAction
+                    onPressed: pressedNotificationId = root.notification.notificationId
+                    onClicked: root.activateNotification(pressedNotificationId)
+                }
             }
 
             RowLayout {
@@ -1144,7 +1220,7 @@ PlasmoidItem {
                 spacing: 8
 
                 Repeater {
-                    model: notifRoot.actionCount
+                    model: root.notificationActionCount
 
                     PlasmaComponents.Button {
                         id: notificationButton
@@ -1255,6 +1331,7 @@ PlasmoidItem {
         case Events.Mode.Downloads: return "download"
         case Events.Mode.Inhibited: return "notifications-disabled"
         case Events.Mode.Build: return buildSuccess ? "emblem-success" : "emblem-error"
+        case Events.Mode.System: return "configure-symbolic"
         default: return "chronometer"
         }
     }

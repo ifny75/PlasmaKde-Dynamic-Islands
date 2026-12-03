@@ -82,7 +82,14 @@ Displays build results directly in the capsule with dedicated success and failur
 
 * CPU usage
 * RAM usage
-* Automatic rotation with the idle clock
+* Live CPU and RAM usage in the expanded System tab
+
+### Quick Settings
+
+* Wi-Fi and Bluetooth switches
+* Brightness sliders for supported displays
+* Output volume and mute
+* Edit which controls appear and adjust the expanded panel's transparency
 
 ### FPS Counter
 

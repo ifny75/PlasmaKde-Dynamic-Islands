@@ -9,9 +9,11 @@ loose [Semantic Versioning](https://semver.org/) while pre-1.0.
 ### Added
 
 - Switch between media, downloads, and the latest notification in the expanded panel.
+- The System tab shows live CPU and RAM usage and can control Wi-Fi, Bluetooth, display brightness, and volume. Its edit mode customizes the controls and panel transparency.
 
 ### Fixed
 
+- The expanded panel opens at its configured distance without the panel slide animation, and notification buttons have a row below the summary.
 - Notification controls target the displayed notification even when other notifications or jobs arrive.
 - IDE build previews require an identifiable source and an explicit result.
 - Paused media stays available in the expanded panel while the compact panel returns to the clock when idle.

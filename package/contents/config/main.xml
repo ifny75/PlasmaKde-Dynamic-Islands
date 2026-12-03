@@ -27,7 +27,7 @@
             <max>160</max>
         </entry>
         <entry name="popupGap" type="Int">
-            <default>12</default>
+            <default>24</default>
             <min>0</min>
             <max>120</max>
         </entry>
@@ -46,8 +46,11 @@
         </entry>
         <entry name="backgroundOpacity" type="Int">
             <default>82</default>
-            <min>20</min>
+            <min>0</min>
             <max>100</max>
+        </entry>
+        <entry name="quickControls" type="String">
+            <default>load,wifi,bluetooth,brightness,volume</default>
         </entry>
         <entry name="borderEnabled" type="Bool">
             <default>false</default>
@@ -58,14 +61,14 @@
         <entry name="accentColor" type="String">
             <default>#8d5cff</default>
         </entry>
-        <entry name="idleDotColor" type="String">
-            <default>#55e36a</default>
-        </entry>
         <entry name="sharingDotColor" type="String">
             <default>#ffaa33</default>
         </entry>
 
         <!-- Clock -->
+        <entry name="hideWhenIdle" type="Bool">
+            <default>false</default>
+        </entry>
         <entry name="use24HourClock" type="Bool">
             <default>true</default>
         </entry>
@@ -125,11 +128,6 @@
         </entry>
         <entry name="showTempStat" type="Bool">
             <default>true</default>
-        </entry>
-        <entry name="sysMonitorInterval" type="Int">
-            <default>6</default>
-            <min>3</min>
-            <max>30</max>
         </entry>
         <entry name="showFps" type="Bool">
             <default>false</default>

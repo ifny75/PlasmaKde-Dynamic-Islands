@@ -8,7 +8,6 @@ Kirigami.FormLayout {
     id: page
 
     property alias cfg_enableSysMonitor: sysMonSwitch.checked
-    property alias cfg_sysMonitorInterval: sysIntervalSpin.value
     property alias cfg_showCpuStat: cpuStatSwitch.checked
     property alias cfg_showRamStat: ramStatSwitch.checked
     property alias cfg_showTempStat: tempStatSwitch.checked
@@ -18,7 +17,7 @@ Kirigami.FormLayout {
     QQC2.Switch {
         id: sysMonSwitch
         Kirigami.FormData.label: Tr.t("System stats:")
-        text: Tr.t("Alternate the idle clock with system usage")
+        text: Tr.t("Show system usage in the expanded clock")
     }
 
     QQC2.Switch {
@@ -48,19 +47,12 @@ Kirigami.FormLayout {
         text: Tr.t("Temperature is hidden automatically if your hardware doesn't expose a CPU sensor.")
     }
 
-    RowLayout {
-        Kirigami.FormData.label: Tr.t("Switch every:")
-        enabled: sysMonSwitch.checked
-        QQC2.SpinBox { id: sysIntervalSpin; from: 3; to: 30; stepSize: 1 }
-        QQC2.Label { text: Tr.t("sec") }
-    }
-
     Item { Kirigami.FormData.isSection: true }
 
     QQC2.Switch {
         id: fpsSwitch
         Kirigami.FormData.label: Tr.t("FPS counter:")
-        text: Tr.t("Permanently show frames-per-second next to the clock")
+        text: Tr.t("Show FPS during events and in the expanded clock")
     }
 
     QQC2.ComboBox {

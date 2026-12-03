@@ -7,7 +7,8 @@ var Mode = Object.freeze({
     Keyboard: "keyboard",
     Downloads: "downloads",
     Inhibited: "inhibited",
-    Build: "build"
+    Build: "build",
+    System: "system"
 })
 
 function compactMode(state) {
@@ -22,11 +23,12 @@ function compactMode(state) {
 }
 
 function popupModes(activeMode, hasMedia, hasNotification, hasDownloads) {
-    const modes = []
+    const modes = [Mode.Clock]
     if (hasMedia) modes.push(Mode.Media)
     if (hasNotification) modes.push(Mode.Notification)
     if (hasDownloads) modes.push(Mode.Downloads)
     if (!modes.includes(activeMode)) modes.unshift(activeMode)
+    modes.push(Mode.System)
     return modes
 }
 

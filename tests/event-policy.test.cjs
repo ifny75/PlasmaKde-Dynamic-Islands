@@ -31,14 +31,14 @@ test("the compact panel prioritizes simultaneous events", () => {
     assert.equal(compactMode(state), Mode.Inhibited)
 })
 
-test("the popup keeps independent entries and drops completed downloads", () => {
+test("the popup keeps clock and system controls available alongside active events", () => {
     const modes = (active, media, notification, downloads) => Array.from(popupModes(active, media, notification, downloads))
 
-    assert.deepEqual(modes(Mode.Notification, true, true, true), [Mode.Media, Mode.Notification, Mode.Downloads])
-    assert.deepEqual(modes(Mode.Media, true, true, true), [Mode.Media, Mode.Notification, Mode.Downloads])
-    assert.deepEqual(modes(Mode.Build, true, true, false), [Mode.Build, Mode.Media, Mode.Notification])
-    assert.deepEqual(modes(Mode.Clock, true, true, false), [Mode.Clock, Mode.Media, Mode.Notification])
-    assert.deepEqual(modes(Mode.Clock, false, false, false), [Mode.Clock])
+    assert.deepEqual(modes(Mode.Notification, true, true, true), [Mode.Clock, Mode.Media, Mode.Notification, Mode.Downloads, Mode.System])
+    assert.deepEqual(modes(Mode.Media, true, true, true), [Mode.Clock, Mode.Media, Mode.Notification, Mode.Downloads, Mode.System])
+    assert.deepEqual(modes(Mode.Build, true, true, false), [Mode.Build, Mode.Clock, Mode.Media, Mode.Notification, Mode.System])
+    assert.deepEqual(modes(Mode.Clock, true, true, false), [Mode.Clock, Mode.Media, Mode.Notification, Mode.System])
+    assert.deepEqual(modes(Mode.Clock, false, false, false), [Mode.Clock, Mode.System])
 })
 
 test("only explicit build results from known sources produce an IDE preview", () => {
